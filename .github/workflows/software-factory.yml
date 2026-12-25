@@ -101,9 +101,5 @@ jobs:
         run: pnpm audit --audit-level=high
       - name: Insecure patterns
         run: pipx run semgrep scan --config p/typescript --metrics off --error packages plugins
-      - name: Install Amy fork dependencies
-        run: |
-          npm ci --prefix forks/plugin-codex
-          npm ci --prefix forks/plugin-telegram
       - name: Dead code
         run: pnpm exec knip
