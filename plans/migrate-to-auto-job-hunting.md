@@ -121,6 +121,8 @@ touches:
   - "pnpm-workspace.yaml"
   - "skills/job-discovery/SKILL.md"
   - "skills/market-mapping/SKILL.md"
+  - "install.sh"
+  - "install.ps1"
 
 criteria:
   - { id: A1, statement: "packages/ats runs evaluations through Amy's Harness/plugins without Ollama Cloud lock-in, preserving the existing evaluation contract and test suite.", proof: "assertion:ats.harness_model", sources: [S1, S2, O1] }

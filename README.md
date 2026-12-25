@@ -9,8 +9,19 @@ Automated, human-in-the-loop job hunting powered by [Amy](https://github.com/nic
 
 ## Quick Install (Windows, Linux, macOS)
 
-Prerequisites: Node.js 22+, `pnpm` 12+, `amy` (0.11+), and `sf` (0.4+).
+Prerequisites: Node.js 22+, `amy` (0.11+), and `sf` (0.4+).
 
+**macOS / Linux:**
+```sh
+curl -fsSL https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/install.sh | sh
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/install.ps1 | iex
+```
+
+Or clone manually:
 ```sh
 git clone https://github.com/nicolasmelo1/auto-job-hunting
 cd auto-job-hunting
