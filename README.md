@@ -1,17 +1,14 @@
 # auto-job-hunting
 
-Automated, human-in-the-loop job hunting powered by [Amy](https://github.com/nicolasmelo1/amy) and `software-factory` (`sf`).
+Automação para encontrar vagas, adaptar seu currículo em PDF para cada vaga e preparar candidaturas — **nada é enviado sem a sua aprovação**.
 
-- **Code-only repository:** all personal data (base CV, `evidence-bank`, `career-bank`, `market_research.csv`, applications) lives outside git in `~/.career` so you never leak PII.
-- **Provider-agnostic ATS:** uses Amy's Harness and plugins (works with Claude Code, Codex, Antigravity, Hermes, or any Amy-supported provider).
-- **Fast onboarding:** start with just a base CV in Markdown; `evidence-bank` grows incrementally via per-job grooming.
-- **Cross-platform:** works on **Windows, Linux, and macOS** with a built-in, zero-dependency Markdown-to-PDF renderer (no LaTeX required).
+Seus dados pessoais ficam salvos em `~/.career` (fora do código), então você não corre o risco de vazar seu currículo ou histórico.
 
-## Quick Install (Windows, Linux, macOS)
+---
 
-Prerequisites: Node.js 22+, `amy` (0.11+), and `sf` (0.4+).
+## 1. Instalar (1 comando)
 
-**macOS / Linux:**
+**Mac / Linux:**
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/install.sh | sh
 ```
@@ -21,32 +18,57 @@ curl -fsSL https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/
 irm https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/install.ps1 | iex
 ```
 
-Or clone manually:
-```sh
-git clone https://github.com/nicolasmelo1/auto-job-hunting
-cd auto-job-hunting
-pnpm install
-pnpm setup
+O instalador baixa tudo o que precisa e faz algumas perguntas rápidas (sua cidade, qual IA você usa e se quer receber avisos no Telegram).
+
+---
+
+## 2. Colocar seu currículo base
+
+Abra o arquivo abaixo e cole seu currículo em texto simples (Markdown):
+
+```text
+~/.career/master-resume/base-resume-current.md
 ```
 
-`pnpm setup` checks prerequisites, initializes `~/.career` outside git, configures `~/.amy/config.yaml` with `camofox-plugin` enabled by default, and lets you opt into optional plugins (Codex, Telegram) and at least 1 discovery source (`ats-public-api`, `camofox`, `ats-jobs-mcp`, `firecrawl`, `monid`, `jobspy`).
+É só isso que você precisa para começar. Conforme você aplica para vagas, o sistema faz perguntas pontuais e monta seu banco de evidências (`evidence_bank.csv`) automaticamente.
 
-## Workflow
+---
 
-1. **Add your base CV:** edit `~/.career/master-resume/base-resume-current.md`.
-2. **Map your market:** run the [`market-mapping`](skills/market-mapping/SKILL.md) skill to discover adjacent/equivalent job titles.
-3. **Discover jobs:** add target companies to `~/.career/career-bank.yaml` and run the [`job-discovery`](skills/job-discovery/SKILL.md) skill (idempotent, content-hashed, polite crawling).
-4. **Run Amy:**
-   ```sh
-   amy --workflow career doctor
-   amy --workflow career run
-   amy --workflow career status
-   ```
-5. **Render a PDF directly (cross-platform):**
-   ```sh
-   pnpm resume:pdf ~/.career/master-resume/base-resume-current.md resume.pdf
-   ```
-6. **Record a manual submission:**
-   ```sh
-   pnpm career:submitted <slug>
-   ```
+## 3. Como encontrar e ver vagas
+
+1. **Descobrir títulos parecidos com o seu perfil:** rode a skill [`market-mapping`](skills/market-mapping/SKILL.md) no seu agente (ex: descobre se seu perfil também serve para *Product Engineer* ou *AI Engineer*).
+2. **Escolher empresas-alvo:** adicione os sites de carreira que você quer acompanhar em `~/.career/career-bank.yaml`.
+3. **Buscar vagas:** rode a skill [`job-discovery`](skills/job-discovery/SKILL.md).
+4. **Ver as vagas encontradas:** abra `~/.career/market_research.csv`. Cada vaga tem um código (ex: `MR-001`).
+
+---
+
+## 4. Como ele gera os currículos
+
+Coloque os códigos das vagas que você quer preparar em `~/.amy/config.yaml` (em `applications: [MR-001]`) e rode:
+
+```sh
+amy --workflow career run
+```
+
+O sistema faz tudo sozinho em etapas:
+1. Confere se a vaga ainda está aberta e se aceita sua localização.
+2. Avalia seu currículo base contra os requisitos da vaga.
+3. Adapta o texto e gera um **PDF de 1 página** (sem precisar de LaTeX).
+4. Se faltar algum detalhe importante, ele te pergunta (no Telegram ou em `candidate-answers.md`) e guarda sua resposta para as próximas vagas.
+
+---
+
+## 5. Revisar, aprovar e enviar
+
+Para ver o andamento a qualquer momento:
+```sh
+amy --workflow career status
+```
+
+Quando uma vaga chegar em **`APPROVAL`**, abra a pasta dela em `~/.career/applications/<nome-da-vaga>/` e revise o `resume.pdf`.
+- **Gostou?** Aprove e envie o PDF manualmente no site da empresa.
+- **Depois de enviar**, marque como enviada:
+  ```sh
+  pnpm career:submitted <nome-da-vaga>
+  ```
