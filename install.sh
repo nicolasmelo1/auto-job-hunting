@@ -16,14 +16,33 @@ need_cmd git "Install Git: https://git-scm.com/downloads"
 need_cmd node "Install Node.js 22+: https://nodejs.org"
 
 if ! command -v pnpm >/dev/null 2>&1; then
+  echo "==> Installing pnpm"
   if command -v corepack >/dev/null 2>&1; then
-    echo "==> Enabling pnpm via corepack"
     corepack enable
     corepack prepare pnpm@12.23.0 --activate
   else
-    echo "Error: 'pnpm' is required. Install it from https://pnpm.io/installation" >&2
-    exit 1
+    npm install -g pnpm@12.23.0
   fi
+fi
+
+if ! command -v amy >/dev/null 2>&1; then
+  echo "==> Installing amy"
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL https://raw.githubusercontent.com/nicolasmelo1/amy/main/install.sh | sh
+  else
+    npm install -g @amykit/cli
+  fi
+  export PATH="$HOME/.local/bin:$PATH"
+fi
+
+if ! command -v sf >/dev/null 2>&1; then
+  echo "==> Installing software-factory (sf)"
+  if ! command -v cargo >/dev/null 2>&1; then
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    export PATH="$HOME/.cargo/bin:$PATH"
+  fi
+  cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.4 --locked
+  export PATH="$HOME/.cargo/bin:$PATH"
 fi
 
 if [ -d "$INSTALL_DIR/.git" ]; then

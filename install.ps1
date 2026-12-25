@@ -15,14 +15,24 @@ Require-Cmd "git" "Install Git: https://git-scm.com/downloads"
 Require-Cmd "node" "Install Node.js 22+: https://nodejs.org"
 
 if (-not (Get-Command "pnpm" -ErrorAction SilentlyContinue)) {
+  Write-Host "==> Installing pnpm"
   if (Get-Command "corepack" -ErrorAction SilentlyContinue) {
-    Write-Host "==> Enabling pnpm via corepack"
     corepack enable
     corepack prepare pnpm@12.23.0 --activate
   } else {
-    Write-Error "Error: 'pnpm' is required. Install it from https://pnpm.io/installation"
-    exit 1
+    npm install -g pnpm@12.23.0
   }
+}
+
+if (-not (Get-Command "amy" -ErrorAction SilentlyContinue)) {
+  Write-Host "==> Installing amy"
+  npm install -g @amykit/cli
+}
+
+if (-not (Get-Command "sf" -ErrorAction SilentlyContinue)) {
+  Write-Host "==> Installing software-factory (sf)"
+  Require-Cmd "cargo" "Install Rust/Cargo to build sf: https://rustup.rs"
+  cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.4 --locked
 }
 
 if (Test-Path (Join-Path $InstallDir ".git")) {
