@@ -1,0 +1,28 @@
+{
+  "name": "ats",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint --flag unstable_native_nodejs_ts_config .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/ats.test.ts",
+    "test:regression": "node --test test/extraction.test.ts test/regression.test.ts",
+    "test:live": "node --env-file-if-exists=../../.env --test test/semantic-live.ts",
+    "test:live:extraction": "node --env-file-if-exists=../../.env --test test/extraction-live.ts",
+    "example:evaluate": "node --env-file-if-exists=../../.env examples/evaluate.ts"
+  },
+  "devDependencies": {
+    "@career-engineering/config": "workspace:*",
+    "eslint": "^10.15.0",
+    "typescript": "~6.0.0",
+    "@types/node": "^22"
+  },
+  "dependencies": {
+    "unpdf": "^1.9.1"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./config": "./src/config.ts"
+  }
+}

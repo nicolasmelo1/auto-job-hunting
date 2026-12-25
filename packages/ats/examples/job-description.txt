@@ -1,0 +1,22 @@
+Senior Backend Engineer — Payments Platform
+
+We are a growing fintech company building payment infrastructure for European merchants. You will join the Payments Platform team, work closely with product and design, and own services end to end.
+
+What you will do
+- Design and operate Go services that move money between partners.
+- Lead technical reviews and mentor engineers on the team.
+- Partner with the data team to improve reconciliation accuracy.
+
+Qualifications
+- 5+ years of professional backend engineering experience with Go or another statically typed language.
+- Experience with PostgreSQL in production, including schema design and query tuning.
+- Strong TypeScript skills for internal tooling.
+- Experience with Kubernetes and deploying services to production.
+
+Nice to have
+- Experience with Rust.
+- Experience with Kafka or another event streaming platform.
+- Portuguese or Spanish language skills.
+
+Benefits
+- Weekly team lunches, a learning budget and 30 days of holiday.

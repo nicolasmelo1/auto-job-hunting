@@ -1,0 +1,29 @@
+Maya Ferreira
+Berlin, Germany — maya.ferreira@example.com
+
+Summary
+Backend engineer with six years of professional experience building payment and reconciliation systems. I work mostly in Go, with TypeScript for internal tooling.
+
+Experience
+
+Senior Backend Engineer, Nordwind Payments (March 2021 – present)
+- Designed and operated Go services that settle card payments for 40 merchant partners.
+- Moved the ledger from a single PostgreSQL instance to a partitioned cluster, cutting month-end reconciliation from nine hours to forty minutes.
+- Built the internal admin console in TypeScript with React and tRPC.
+- Deployed and operated the services on Kubernetes, including rolling upgrades and on-call runbooks.
+
+Backend Engineer, Halden Logistics (July 2018 – February 2021)
+- Maintained Go APIs for shipment tracking and wrote the PostgreSQL schema migrations.
+- Introduced contract tests that removed most integration breakages before release.
+
+Open source and side projects
+- Contributed small fixes to a Rust command-line tool for log parsing; the work is occasional and unpaid.
+
+Skills
+Go, TypeScript, PostgreSQL, Kubernetes, Terraform, gRPC, Kafka, distributed tracing.
+
+Education
+BSc Computer Science, University of Porto, 2018.
+
+Languages
+English (fluent), Portuguese (native).

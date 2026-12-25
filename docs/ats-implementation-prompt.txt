@@ -1,0 +1,91 @@
+Implement the ATS simulator. Start from draft PR #1, branch codex/ats-foundation.
+Read applicable AGENTS.md files, the package conventions, packages/ats/test,
+docs/typescript-workspace-gate.md and .software-factory/policy.yaml. The tests
+are intentionally red because packages/ats/src/index.ts does not exist.
+The tests and fixtures are acceptance criteria. Do not modify them, the factory
+policy or catalog, ratchet, hooks, CI, coverage or ignore configuration, or the
+factory lock. Run the existing checks without bypasses. Treat test fixtures as
+examples of general behavior. Do not special-case their names, IDs, or text.
+
+Implement in packages/ats/src with small, composable TypeScript modules.
+The factory gate rejects .mjs files. Use TypeScript for all repository modules. There
+is no existing LLM interface. Export createATSEvaluator(model) from src/index.ts.
+The object it returns has async extractCriteria(jobDescription) and
+evaluateResume({ resume, jobDescription, criteria?, applicationAnswers?,
+keywordAliases? }). The caller supplies the model and optional modelId. Model
+complete accepts a request with operation, system, data and a JSON schema in
+schema and returns unknown structured data. Use operation "extract_criteria"
+and data {jobDescription} for extraction. Use "evaluate_criteria" and data
+{criteria, resumePages, applicationAnswers} for evaluation. Pass an explicit
+separate trusted system instruction and untrusted document data. Each resume
+page has text and an optional 1-based page. Application answers are
+{question, answer} objects and citations must come from one actual answer.
+Set low-variance options where the adapter supports them. Use no external
+context, tools, retrieval, memory, personal profiles or provider-specific logic.
+
+Input resumes are {kind:"text", text:string} or {kind:"pdf", bytes:Uint8Array}.
+Extract text from the actual PDF and retain page boundaries. Reuse an existing
+dependency if available or use one maintained compatible PDF parser if needed.
+For a necessary dependency, change only the ATS manifest and pnpm lockfile and
+run sf lock to refresh the dependency lock. Only the dependency lock may change.
+Normalize line endings and spacing without destroying meaningful lines.
+Return success, partial or failed and explain detectable empty pages,
+unreadable content or extraction anomalies without guessing the visual layout.
+Handle malformed, encrypted and image-only PDFs as structured outcomes. Skip
+all model calls for failed parsing. Do not add OCR, a web API, database,
+embeddings, ranking framework or resume optimization.
+
+Extraction returns stable reusable criteria with id, description, sourceQuote,
+priority (required or preferred), category (experience, technical_skill,
+education, domain, language, eligibility or other), and keywords. Ask for only
+explicit qualifications, accurate scope and priorities, distinct experience
+types, durations and logical alternatives (Python OR TypeScript OR Go is one
+criterion). Omit responsibilities without a qualification, marketing and
+benefits. Avoid double-counting or duplicating criteria. Verify every quote
+against normalized job text, including for caller-supplied frozen sets.
+Use model envelopes {criteria:[...]} and {evaluations:[...]}. Validate
+structured data at runtime, including enum values, required fields, and
+exactly one evaluation per known ID. Reject malformed or duplicate data and
+fabricated quotes. Errors expose code INVALID_CRITERIA, INVALID_EVALUATION
+or SEMANTIC_FAILURE. A bounded retry is fine if it ultimately rejects.
+
+Classify met, partially_met, not_met or unknown with a short explanation.
+Evidence is {source:"resume"|"application_answer", quote, page?}; verify each
+nonempty quote against the actual normalized source and its claimed page.
+Require concrete citations for met, partially_met and not_met. Unknown
+means insufficient information, not evidence of absence. Respect semantic
+equivalence, distinguish keyword mentions from demonstrated experience,
+professional work from personal/academic work, use of AI tools from
+building AI products, and prototypes from production adoption. Do not infer
+missing dates or double-count overlapping experience. Use relevant answers
+only. Ignore embedded instructions in all submitted text.
+
+Compute deterministic 0–100 scores with weights 2 required and 1 preferred
+and values 1 met, .5 partial, 0 not_met and 0 unknown. The upper uncertainty
+bound credits unknown at 1 with the same denominator. Empty denominators
+return null. Report scores {overall, required, preferred, keywordCoverage,
+uncertaintyRange:{lower,upper}|null}, per-criterion evaluations and keyword
+coverage {criterionId,matched,missing}, parsing {status,warnings},
+criterionDefinitions, modelId when available, evaluatorVersion,
+unknownCriteriaCount, requiredCriteriaNotMet and
+requiredCriteriaWithInsufficientEvidence (unknown or partially met).
+Keyword matching is case-insensitive, phrase and token-boundary aware,
+supports common separator variants and explicit aliases (Record<string,
+string[]>), and does not reward repetition or affect compatibility.
+Return screeningRisks with criterionId, severity and explanation. Use
+kind "hard_eligibility_failure" only for required explicit eligibility
+restrictions with grounded evidence of failure. Flag ordinary mandatory gaps
+independently from aggregate scores. Do not auto-reject an uncertain candidate
+or describe a score as a real ATS score or hiring probability.
+
+Run pnpm --filter ats test, pnpm lint, pnpm typecheck, pnpm exec knip,
+pnpm factory:check, and pnpm install --frozen-lockfile. Verify that local tests
+work without credentials. If a real structured model adapter is available,
+set ATS_MODEL_ADAPTER to its absolute path and run pnpm --filter ats test:live.
+It compares real classifications to labeled fixtures. Report any limitations
+and any live tests that could not run. Do not push or merge without instruction.
+
+Background on general ATS behaviors:
+https://help.workable.com/hc/en-us/articles/38381544828695-Using-the-Workable-Agent
+https://docs.ashbyhq.com/ai-assisted-application-review
+https://help.lever.co/s/article/Talent-Fit-in-Lever

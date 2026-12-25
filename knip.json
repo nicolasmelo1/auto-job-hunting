@@ -1,0 +1,31 @@
+{
+  "ignoreFiles": [
+    ".software-factory/mutations/**"
+  ],
+  "ignoreBinaries": [
+    "sf"
+  ],
+  "workspaces": {
+    "packages/factory": {
+      "entry": [
+        "reject-mjs.ts",
+        "reject-mjs.test.ts",
+        "typescript-style.test.ts"
+      ]
+    },
+    "forks/plugin-*": {
+      "entry": [
+        "tests/**/*.test.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "tests/**/*.ts"
+      ]
+    }
+  },
+  "ignoreIssues": {
+    "forks/plugin-codex/tests/**": [
+      "unlisted"
+    ]
+  }
+}

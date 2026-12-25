@@ -1,0 +1,17 @@
+{
+  "name": "@career-engineering/factory",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "evidence": "node workspace-evidence.ts",
+    "lint": "eslint --flag unstable_native_nodejs_ts_config .",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@career-engineering/config": "workspace:*",
+    "@types/node": "^22",
+    "eslint": "^10.15.0",
+    "typescript": "~6.0.0"
+  }
+}

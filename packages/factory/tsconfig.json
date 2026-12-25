@@ -1,0 +1,12 @@
+{
+  "extends": "@career-engineering/config/tsconfig.json",
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "types": [
+      "node"
+    ]
+  },
+  "include": [
+    "*.ts"
+  ]
+}
