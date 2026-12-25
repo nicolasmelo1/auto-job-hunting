@@ -38,8 +38,19 @@ if (-not (Get-Command "amy" -ErrorAction SilentlyContinue)) {
 
 if (-not (Get-Command "sf" -ErrorAction SilentlyContinue)) {
   Write-Host "==> Installing software-factory (sf)"
-  Require-Cmd "cargo" "Install Rust/Cargo to build sf: https://rustup.rs"
-  cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.4 --locked
+  $SfBinDir = Join-Path $env:USERPROFILE ".local\bin"
+  $SfExe = Join-Path $SfBinDir "sf.exe"
+  New-Item -ItemType Directory -Path $SfBinDir -Force | Out-Null
+  try {
+    Invoke-WebRequest -Uri "https://github.com/nicolasmelo1/software-factory/releases/latest/download/sf-x86_64-pc-windows-msvc.exe" -OutFile $SfExe
+    $env:Path = "$SfBinDir;$env:Path"
+  } catch {
+    if (Get-Command "cargo" -ErrorAction SilentlyContinue) {
+      cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.4 --locked
+    } else {
+      Write-Warning "Prebuilt Windows binary for 'sf' is not published yet and 'cargo' is not installed. Continuing without 'sf' (see https://github.com/nicolasmelo1/software-factory/issues/80)."
+    }
+  }
 }
 
 if (Get-Command "git" -ErrorAction SilentlyContinue) {
