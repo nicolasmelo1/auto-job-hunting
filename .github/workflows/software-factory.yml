@@ -1,0 +1,105 @@
+name: software factory
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  factory:
+    runs-on: ubuntu-latest
+    steps:
+      # Actions are pinned by commit SHA, never by tag: a tag is a mutable
+      # pointer the action's owner can move under you, and a SHA is the only
+      # immutable release GitHub offers. The trailing comment is the version,
+      # because a bare SHA tells a reader nothing and gives a bump nothing to
+      # aim at.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          # this job never pushes, so the checkout token has no reason to stay
+          # behind in .git/config where a later step can read it back out
+          persist-credentials: false
+      # Pinned to a tag, not to the tip of main. The catalog ships inside
+      # the binary, so tracking main means an upstream commit can change
+      # what an enabled rule matches and turn this build red with nothing
+      # in this repository having moved. Bump this deliberately, then run
+      # `sf lock`: L2.CATALOG_ONLY_TIGHTENS reports every enabled rule the
+      # upgrade made weaker.
+      - name: Install sf
+        run: cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.4 --locked
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Prove the checks still fire
+        run: sf verify
+      - name: Start Camofox for the browser evidence
+        run: |
+          docker run --detach --name career-camofox --network host \
+            --env CAMOFOX_BIND_HOST=127.0.0.1 \
+            ghcr.io/jo-inc/camofox-browser@sha256:49f8e02f9fb0e191b406845482745efc72f835db06789e3a34e77a6ff1497046
+          if ! curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 2 http://127.0.0.1:9377/health; then
+            docker logs career-camofox
+            exit 1
+          fi
+      - name: Generate TypeScript gate evidence
+        run: pnpm run factory:evidence
+      - name: Check the repository
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            sf check --changed "$BASE_SHA"
+          else
+            sf check
+          fi
+
+  hazards:
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Committed secrets
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_SUMMARY: "false"
+      # The workflows are code too, and they are the code holding the
+      # tokens. Nothing else in this job reads them. actionlint is not the
+      # tool for this: it validates syntax and expressions, not injection.
+      - name: Insecure workflows
+        uses: zizmorcore/zizmor-action@3dc1ecc9bcb9e94e9b2c709687979e1298497054 # v0.6.2
+        with:
+          # Point it at the real workflows only. Left to walk the repository it
+          # also audits .software-factory/mutations, whose workflows are broken
+          # on purpose — every finding there is a fixture doing its job.
+          inputs: .github/workflows/
+          # the SARIF upload wants security-events: write, which this job does
+          # not grant. Annotations put each finding on the diff instead, and
+          # zizmor still exits non-zero, which is what fails the build.
+          advanced-security: false
+          annotations: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .node-version
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - name: Install workspace
+        run: pnpm install --frozen-lockfile
+      - name: Dependency vulnerabilities
+        run: pnpm audit --audit-level=high
+      - name: Insecure patterns
+        run: pipx run semgrep scan --config p/typescript --metrics off --error packages plugins
+      - name: Dead code
+        run: pnpm exec knip

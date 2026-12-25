@@ -1,0 +1,38 @@
+stateDiagram-v2
+    [*] --> BRIEF
+    BRIEF --> BASELINE: posting open, location eligible, criteria frozen
+    BRIEF --> CLOSED: closure confirmed by official source
+    BRIEF --> INELIGIBLE: posting open for another location
+    BASELINE --> GAP_ANALYSIS: OK
+    GAP_ANALYSIS --> TAILORING: OK
+    TAILORING --> PROVE: OK
+    PROVE --> CLARIFYING: QUESTIONS
+    PROVE --> TAILORING: REVISE
+    PROVE --> ESCALATED: ESCALATE
+    PROVE --> APPLICATION_REVIEW: PASS
+    CLARIFYING --> TAILORING: confirmed evidence added to profile
+    APPLICATION_REVIEW --> TAILORING: REVISE
+    APPLICATION_REVIEW --> ESCALATED: ESCALATE
+    APPLICATION_REVIEW --> APPROVAL: OK
+    APPROVAL --> TAILORING: resume revision or proof invalidated
+    APPROVAL --> APPLICATION_REVIEW: screening revision
+    APPROVAL --> ESCALATED: revision limit reached
+    APPROVAL --> READY: human approval
+    CLARIFYING --> CLOSED: posting closed on official source
+    APPROVAL --> CLOSED: posting closed on official source
+    ESCALATED --> CLOSED: posting closed on official source
+    ESCALATED --> READY: candidate elects manual submission
+    ESCALATED --> CLARIFYING: candidate confirms new evidence
+    READY --> SUBMITTED: submission recorded
+    CLOSED --> [*]
+    INELIGIBLE --> [*]
+    SUBMITTED --> [*]
+    READY --> [*]
+    class BASELINE step
+    class GAP_ANALYSIS step
+    class TAILORING step
+    class PROVE step
+    class APPLICATION_REVIEW step
+    class APPROVAL waiting
+    class ESCALATED waiting
+    class SUBMITTED anywhere

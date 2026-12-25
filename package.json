@@ -1,0 +1,31 @@
+{
+  "name": "auto-job-hunting",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "career:submitted": "node packages/project/src/submit.ts",
+    "resume:pdf": "node packages/project/src/render-pdf.ts",
+    "setup": "node packages/project/src/setup.ts",
+    "lint": "pnpm -r run lint",
+    "typecheck": "pnpm -r run typecheck",
+    "factory:evidence": "pnpm --filter @career-engineering/factory run evidence",
+    "factory:check": "pnpm run factory:evidence && sf verify && sf check",
+    "ats:evaluate": "node --env-file-if-exists=.env packages/ats/examples/evaluate.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.23.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.23.0",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "knip": "^6"
+  }
+}

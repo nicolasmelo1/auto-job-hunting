@@ -1,0 +1,21 @@
+# Files allowed at the repository root. Adding a line here is the
+# deliberate act; NOTES.md appearing without one is the reflex.
+.env.example
+.githooks
+.github
+.gitignore
+.software-factory
+.node-version
+LICENSE
+README.md
+career-search
+docs
+forks
+knip.json
+package.json
+packages
+plans
+plugins
+skills
+pnpm-lock.yaml
+pnpm-workspace.yaml

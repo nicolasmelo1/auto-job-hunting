@@ -1,0 +1,183 @@
+# Which rules this repository enforces, and how its paths map onto the
+# catalog's neutral vocabulary. `sf explain <RULE>` prints the reasoning
+# behind any rule below.
+version: 1
+project:
+  name: auto-job-hunting
+  languages: [typescript]
+  exclude: []
+
+docs:
+  plans_dir: plans
+  scan:
+    - "docs/**/*.md"
+    - "*.md"
+
+# A gate activates from the paths a change touches, never from a label
+# or a sentence in a pull request. See L3.GATE_HAS_FRESH_EVIDENCE.
+gates:
+  typescript-workspace:
+    activation: ["package.json", "packages/**", "plugins/**", "skills/**", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".node-version", "**/*.[mM][jJ][sS]", ".github/workflows/software-factory.yml", ".software-factory/policy.yaml", "docs/typescript-workspace-gate.md"]
+    evidence: ".software-factory/evidence/typescript-workspace.json"
+    plan: "docs/typescript-workspace-gate.md"
+    required_assertions: ["workspace.lint", "workspace.style_rejects_regressions", "workspace.typecheck", "ats.acceptance", "ats.harness_model", "workspace.no_mjs", "project.workflow", "project.pdf_render", "project.discovery", "project.setup"]
+
+rules:
+  # L0 — Error types live in one canonical module per domain
+  L0.EXCEPTIONS_HAVE_ONE_HOME:
+    # No application domains or custom errors yet.
+    enabled: false
+  # L0 — Private and generated modules are not imported across the boundary
+  L0.NO_CROSS_LAYER_IMPORT:
+    enabled: true
+  # L0 — One HTTP entrypoint per file
+  L0.ONE_ENTRYPOINT_PER_FILE:
+    # No HTTP routes yet.
+    enabled: false
+  # L0 — Data-access calls stay in the persistence layer
+  L0.PERSISTENCE_STAYS_IN_REPOSITORIES:
+    # No persistence layer yet.
+    enabled: false
+  # L1 — A comment block stays under the line ceiling
+  L1.COMMENT_STAYS_SUCCINCT:
+    enabled: true
+  # L1 — No function exceeds the cyclomatic ceiling
+  L1.COMPLEXITY_CEILING:
+    enabled: true
+  # L1 — A hop that renames nothing is not a hop
+  L1.INDIRECTION_EARNS_ITS_NAME:
+    enabled: true
+  # L1 — Every suppression names a code and a reason
+  L1.NO_BLANKET_SUPPRESSION:
+    enabled: true
+  # L1 — The untyped escape hatch is banned, and the message names the alternative
+  L1.NO_UNTYPED_ESCAPE_HATCH:
+    enabled: true
+  # L1 — A skipped or expected-to-fail test says why
+  L1.SKIPPED_TESTS_STATE_A_REASON:
+    enabled: true
+  # L2 — A released rule never gets weaker than the version this repository locked
+  L2.CATALOG_ONLY_TIGHTENS:
+    enabled: true
+  # L2 — Dependency manifests move only with an explicit lock update
+  L2.DEPENDENCIES_CHANGE_DELIBERATELY:
+    enabled: true
+    options:
+      scope: ["package.json", "packages/*/package.json", "plugins/*/package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"]
+  # L2 — Regenerating the derived artifacts changes nothing
+  L2.DERIVED_ARTIFACTS_MATCH_THEIR_SOURCE:
+    # No committed derived artifacts to regenerate.
+    enabled: false
+  # L2 — The guardrail's own configuration is hash-locked
+  L2.FACTORY_CONFIG_IS_LOCKED:
+    enabled: true
+    options:
+      scope:
+        - ".software-factory/policy.yaml"
+        - ".software-factory/ratchet.yaml"
+        - ".software-factory/rules/**"
+        - ".allowed-root-files"
+        - ".node-version"
+        - "knip.json"
+        - ".github/workflows/software-factory.yml"
+        - ".githooks/pre-commit"
+        - "packages/factory/*.ts"
+        - "packages/config/eslint.config.ts"
+        - "packages/ats/test/**"
+        - "packages/project/test/**"
+        - "plugins/*/test/**"
+        - "docs/ats-implementation-prompt.txt"
+        - "docs/typescript-workspace-gate.md"
+  # L2 — Generated artifacts are hash-locked and not hand-edited
+  L2.GENERATED_FILES_ARE_LOCKED:
+    # The pnpm lockfile is covered by the dependency lock.
+    enabled: false
+  # L2 — Every frozen exception carries a future review date
+  L2.NO_PERMANENT_EXCEPTION:
+    enabled: true
+  # L2 — The guardrail may be strengthened, never quietly weakened
+  L2.POLICY_ONLY_TIGHTENS:
+    enabled: true
+  # L2 — The runtime that runs the checks is the one the repository pinned
+  L2.RUNNING_TOOLCHAIN_MATCHES_THE_PIN:
+    enabled: true
+  # L3 — A gate requires every check its plan's criteria name, and cannot require nothing
+  L3.GATE_COVERS_THE_PLAN:
+    enabled: true
+  # L3 — A gate activated by touched paths needs digest-verified, non-stale evidence
+  L3.GATE_HAS_FRESH_EVIDENCE:
+    enabled: true
+  # L3 — A gate's criteria document stays out of the queue of undone work
+  L3.GATE_PLAN_NOT_IN_THE_QUEUE:
+    enabled: true
+  # L4 — Every marked promise names the gate that proves it
+  L4.CLAIM_CITES_ITS_EVIDENCE:
+    enabled: true
+  # L4 — Repo-relative documentation links resolve
+  L4.DOC_LINKS_RESOLVE:
+    enabled: true
+  # L4 — Every enabled rule is cited in prose, and every citation resolves
+  L4.EVERY_RULE_HAS_A_WHY:
+    enabled: true
+  # L4 — Every acceptance criterion names the check that proves it
+  L4.PLAN_CRITERION_NAMES_ITS_CHECK:
+    enabled: true
+  # L4 — Every plan declares its exit condition and sits in the execution order
+  L4.PLAN_DECLARES_EXIT_CONDITION:
+    enabled: true
+  # L4 — A plan is a declaration where every line is tied to another
+  L4.PLAN_IS_A_LINKED_DECLARATION:
+    enabled: true
+  # L4 — New top-level files are declared before they appear
+  L4.ROOT_FILES_ARE_DECLARED:
+    enabled: true
+  # L4 — Every command a rule's prose quotes is one this `sf` accepts
+  L4.RULE_PROSE_NAMES_A_REAL_COMMAND:
+    enabled: true
+  # L5 — Every enabled rule has a mutation that proves it fires
+  L5.EVERY_CHECK_HAS_A_MUTATION_TEST:
+    enabled: true
+  # L5 — Every property a plan cites is proven able to fail
+  L5.EVERY_PROPERTY_HAS_A_FALSIFIER:
+    enabled: true
+  # L5 — An enabled rule must be capable of producing a finding
+  L5.NO_INERT_RULE:
+    enabled: true
+  # L6 — Concurrent code is exercised under a race detector
+  L6.DATA_RACES_ARE_DETECTED:
+    # No shared-memory concurrency or TypeScript race detector.
+    enabled: false
+  # L6 — Something detects code nothing reaches
+  L6.DEAD_CODE_IS_DETECTED:
+    enabled: true
+  # L6 — Something audits dependencies for known vulnerabilities
+  L6.DEPENDENCY_VULNERABILITIES_ARE_SCANNED:
+    enabled: true
+  # L6 — A test that moves the home variable names the platform's own
+  L6.HOME_VARIABLES_ARE_PLATFORM_DERIVED:
+    # No tests that change the home directory.
+    enabled: false
+  # L6 — Something scans the code for known-insecure patterns
+  L6.INSECURE_PATTERNS_ARE_SCANNED:
+    enabled: true
+  # L6 — Nothing blocks while a lock is held
+  L6.NO_BLOCKING_CALL_WHILE_HOLDING_A_LOCK:
+    # The catalog has no TypeScript query for this rule.
+    enabled: false
+  # L6 — A function does not acquire a second lock while holding the first
+  L6.ONE_LOCK_AT_A_TIME:
+    # The catalog has no TypeScript query for this rule.
+    enabled: false
+  # L6 — Something would notice the code getting slower
+  L6.PERFORMANCE_REGRESSION_IS_GUARDED:
+    # No application workload to benchmark yet.
+    enabled: false
+  # L6 — Something scans for committed secrets
+  L6.SECRETS_ARE_SCANNED:
+    enabled: true
+  # L6 — A file URL is converted by the platform's own decoder
+  L6.URLS_ARE_DECODED_BY_THE_PLATFORM:
+    enabled: true
+  # L6 — Something scans the CI workflows themselves
+  L6.WORKFLOWS_ARE_SCANNED:
+    enabled: true

@@ -1,0 +1,17 @@
+{
+  "ignoreFiles": [
+    ".software-factory/mutations/**"
+  ],
+  "ignoreBinaries": [
+    "sf"
+  ],
+  "workspaces": {
+    "packages/factory": {
+      "entry": [
+        "reject-mjs.ts",
+        "reject-mjs.test.ts",
+        "typescript-style.test.ts"
+      ]
+    }
+  }
+}
