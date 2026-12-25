@@ -1,7 +1,9 @@
 #!/usr/bin/env sh
 set -eu
 
-REPO_URL="${AUTO_JOB_HUNTING_REPO:-https://github.com/nicolasmelo1/auto-job-hunting.git}"
+REPO_SLUG="${AUTO_JOB_HUNTING_REPO_SLUG:-nicolasmelo1/auto-job-hunting}"
+REPO_URL="${AUTO_JOB_HUNTING_REPO:-https://github.com/$REPO_SLUG.git}"
+TARBALL_URL="https://github.com/$REPO_SLUG/archive/refs/heads/main.tar.gz"
 INSTALL_DIR="${AUTO_JOB_HUNTING_DIR:-$HOME/.auto-job-hunting}"
 
 need_cmd() {
@@ -12,7 +14,6 @@ need_cmd() {
 }
 
 echo "==> Installing auto-job-hunting into $INSTALL_DIR"
-need_cmd git "Install Git: https://git-scm.com/downloads"
 need_cmd node "Install Node.js 22+: https://nodejs.org"
 
 if ! command -v pnpm >/dev/null 2>&1; then
@@ -45,12 +46,22 @@ if ! command -v sf >/dev/null 2>&1; then
   export PATH="$HOME/.cargo/bin:$PATH"
 fi
 
-if [ -d "$INSTALL_DIR/.git" ]; then
-  echo "==> Updating existing checkout in $INSTALL_DIR"
-  git -C "$INSTALL_DIR" pull --ff-only
+if command -v git >/dev/null 2>&1; then
+  if [ -d "$INSTALL_DIR/.git" ]; then
+    echo "==> Updating existing checkout in $INSTALL_DIR"
+    git -C "$INSTALL_DIR" pull --ff-only
+  else
+    echo "==> Cloning $REPO_URL"
+    rm -rf "$INSTALL_DIR"
+    git clone --depth 1 "$REPO_URL" "$INSTALL_DIR"
+  fi
 else
-  echo "==> Cloning $REPO_URL"
-  git clone --depth 1 "$REPO_URL" "$INSTALL_DIR"
+  echo "==> Downloading archive (git not required)"
+  TMP_DIR="$(mktemp -d)"
+  trap 'rm -rf "$TMP_DIR"' EXIT
+  curl -fsSL "$TARBALL_URL" | tar -xz -C "$TMP_DIR"
+  rm -rf "$INSTALL_DIR"
+  mv "$TMP_DIR"/auto-job-hunting-* "$INSTALL_DIR"
 fi
 
 cd "$INSTALL_DIR"
