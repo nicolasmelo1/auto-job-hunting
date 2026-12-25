@@ -17,5 +17,7 @@ packages
 plans
 plugins
 skills
+install.ps1
+install.sh
 pnpm-lock.yaml
 pnpm-workspace.yaml

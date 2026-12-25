@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "files": {
-    ".allowed-root-files": "cfe957f3612462d41a0414d9afaf3b78694e27e3c909f2633ae68c429e745899",
+    ".allowed-root-files": "611683f33a0be858ad4eb4a9c578f31d338c857b8122d47ba2b0ffa25b8206dd",
     ".githooks/pre-commit": "87b5d7c03b348a70f7de052a8c43dd627eb89085cfde7f7934cee23b3d560df8",
     ".github/workflows/software-factory.yml": "c096cd630bb143425e23c267af26c333389e55099c6878838c342036f8cebb27",
     ".node-version": "e52ed122af81aa0bbacf4d49e7df79e65ad51dccdc623dbab3ae7ff46b59464e",
