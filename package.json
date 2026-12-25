@@ -26,7 +26,6 @@
   "type": "module",
   "private": true,
   "devDependencies": {
-    "eslint": "^10.15.0",
     "knip": "^6"
   }
 }

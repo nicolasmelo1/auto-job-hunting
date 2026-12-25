@@ -1,9 +1,17 @@
-import { appendDiscoveredJobs, assertDiscoverySources, jobContentHash } from "../src/discovery.ts";
+import { appendDiscoveredJobs, assertDiscoverySources, createPoliteLimiter, jobContentHash } from "../src/discovery.ts";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
 import { tmpdir } from "node:os";
+
+test("createPoliteLimiter enforces per-host delay", async () => {
+  const limit = createPoliteLimiter(15);
+  const start = Date.now();
+  await limit("https://jobs.ashbyhq.com/acme/1");
+  await limit("https://jobs.ashbyhq.com/acme/2");
+  assert.ok(Date.now() - start >= 10);
+});
 
 test("assertDiscoverySources requires at least one optional connector", () => {
   assert.throws(() => assertDiscoverySources({ sources: [] }), /at least 1/);

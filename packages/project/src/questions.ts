@@ -87,7 +87,7 @@ const trivialPatterns = [
   /\b(tem interesse|est[aá] interessad[oa]|are you interested)\b.*\b(vaga|posi[cç][aã]o|role|position)\b/i,
 ];
 
-export function isTrivialQuestion(text: string): boolean {
+function isTrivialQuestion(text: string): boolean {
   return trivialPatterns.some((pattern) => pattern.test(text));
 }
 
