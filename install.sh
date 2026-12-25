@@ -14,7 +14,21 @@ need_cmd() {
 }
 
 echo "==> Installing auto-job-hunting into $INSTALL_DIR"
-need_cmd node "Install Node.js 22+: https://nodejs.org"
+if ! command -v node >/dev/null 2>&1; then
+  echo "==> Installing Node.js"
+  if command -v brew >/dev/null 2>&1; then
+    brew install node
+  elif command -v curl >/dev/null 2>&1; then
+    curl -fsSL https://fnm.vercel.app/install | sh -s -- --skip-shell
+    export PATH="$HOME/.local/share/fnm:$HOME/.fnm:$PATH"
+    eval "$(fnm env)"
+    fnm install 22
+    fnm use 22
+  else
+    echo "Error: 'node' is required. Install Node.js 22+: https://nodejs.org" >&2
+    exit 1
+  fi
+fi
 
 if ! command -v pnpm >/dev/null 2>&1; then
   echo "==> Installing pnpm"

@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $RepoSlug = if ($env:AUTO_JOB_HUNTING_REPO_SLUG) { $env:AUTO_JOB_HUNTING_REPO_SLUG } else { "nicolasmelo1/auto-job-hunting" }
 $RepoUrl = if ($env:AUTO_JOB_HUNTING_REPO) { $env:AUTO_JOB_HUNTING_REPO } else { "https://github.com/$RepoSlug.git" }
@@ -13,7 +13,13 @@ function Require-Cmd($Name, $Hint) {
 }
 
 Write-Host "==> Installing auto-job-hunting into $InstallDir"
-Require-Cmd "node" "Install Node.js 22+: https://nodejs.org"
+if (-not (Get-Command "node" -ErrorAction SilentlyContinue)) {
+  Write-Host "==> Installing Node.js LTS"
+  Require-Cmd "winget" "Install Node.js 22+ manually: https://nodejs.org"
+  winget install --id OpenJS.NodeJS.LTS -e --source winget --accept-package-agreements --accept-source-agreements
+  $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User") + ";C:\Program Files\nodejs"
+  Require-Cmd "node" "Node.js was installed — please close and reopen PowerShell, then re-run this command."
+}
 
 if (-not (Get-Command "pnpm" -ErrorAction SilentlyContinue)) {
   Write-Host "==> Installing pnpm"
