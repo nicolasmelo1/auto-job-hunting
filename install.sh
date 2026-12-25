@@ -52,12 +52,29 @@ fi
 
 if ! command -v sf >/dev/null 2>&1; then
   echo "==> Installing software-factory (sf)"
-  if ! command -v cargo >/dev/null 2>&1; then
-    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+  OS="$(uname -s)"
+  ARCH="$(uname -m)"
+  SF_ASSET=""
+  if [ "$OS" = "Darwin" ] && [ "$ARCH" = "arm64" ]; then
+    SF_ASSET="sf-aarch64-apple-darwin"
+  elif [ "$OS" = "Darwin" ] && [ "$ARCH" = "x86_64" ]; then
+    SF_ASSET="sf-x86_64-apple-darwin"
+  elif [ "$OS" = "Linux" ] && [ "$ARCH" = "x86_64" ]; then
+    SF_ASSET="sf-x86_64-unknown-linux-gnu"
+  fi
+  if [ -n "$SF_ASSET" ]; then
+    mkdir -p "$HOME/.local/bin"
+    curl -fsSL "https://github.com/nicolasmelo1/software-factory/releases/download/v0.4.4/$SF_ASSET" -o "$HOME/.local/bin/sf"
+    chmod +x "$HOME/.local/bin/sf"
+    export PATH="$HOME/.local/bin:$PATH"
+  else
+    if ! command -v cargo >/dev/null 2>&1; then
+      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+      export PATH="$HOME/.cargo/bin:$PATH"
+    fi
+    cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.4 --locked
     export PATH="$HOME/.cargo/bin:$PATH"
   fi
-  cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.4 --locked
-  export PATH="$HOME/.cargo/bin:$PATH"
 fi
 
 if command -v git >/dev/null 2>&1; then
