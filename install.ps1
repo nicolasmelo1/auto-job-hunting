@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $RepoSlug = if ($env:AUTO_JOB_HUNTING_REPO_SLUG) { $env:AUTO_JOB_HUNTING_REPO_SLUG } else { "nicolasmelo1/auto-job-hunting" }
 $RepoUrl = if ($env:AUTO_JOB_HUNTING_REPO) { $env:AUTO_JOB_HUNTING_REPO } else { "https://github.com/$RepoSlug.git" }
