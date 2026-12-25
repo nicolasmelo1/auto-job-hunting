@@ -21,19 +21,19 @@ if (-not (Get-Command "node" -ErrorAction SilentlyContinue)) {
   Require-Cmd "node" "Node.js was installed — please close and reopen PowerShell, then re-run this command."
 }
 
-if (-not (Get-Command "pnpm" -ErrorAction SilentlyContinue)) {
+if (-not (Get-Command "pnpm.cmd" -ErrorAction SilentlyContinue)) {
   Write-Host "==> Installing pnpm"
-  if (Get-Command "corepack" -ErrorAction SilentlyContinue) {
-    corepack enable
-    corepack prepare pnpm@12.23.0 --activate
+  if (Get-Command "corepack.cmd" -ErrorAction SilentlyContinue) {
+    corepack.cmd enable
+    corepack.cmd prepare pnpm@12.23.0 --activate
   } else {
-    npm install -g pnpm@12.23.0
+    npm.cmd install -g pnpm@12.23.0
   }
 }
 
 if (-not (Get-Command "amy" -ErrorAction SilentlyContinue)) {
   Write-Host "==> Installing amy"
-  npm install -g @amykit/cli
+  npm.cmd install -g @amykit/cli
 }
 
 if (-not (Get-Command "sf" -ErrorAction SilentlyContinue)) {
@@ -69,7 +69,7 @@ if (Get-Command "git" -ErrorAction SilentlyContinue) {
 
 Set-Location $InstallDir
 Write-Host "==> Installing workspace dependencies"
-pnpm install --frozen-lockfile
+pnpm.cmd install --frozen-lockfile
 
 Write-Host "==> Starting interactive setup"
-pnpm setup
+pnpm.cmd setup
