@@ -8,6 +8,7 @@
   "workspaces": {
     "packages/factory": {
       "entry": [
+        "install-scripts.test.ts",
         "reject-mjs.ts",
         "reject-mjs.test.ts",
         "typescript-style.test.ts"

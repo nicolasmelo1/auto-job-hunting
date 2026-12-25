@@ -24,6 +24,7 @@ const checks = [
   { type: "project.pdf_render", command: process.execPath, args: ["--test", "packages/project/test/pdf.test.ts"] },
   { type: "project.discovery", command: process.execPath, args: ["--test", "packages/project/test/discovery.test.ts"] },
   { type: "project.setup", command: process.execPath, args: ["--test", "packages/project/test/setup.test.ts"] },
+  { type: "workspace.install_scripts", command: process.execPath, args: ["--test", "packages/factory/install-scripts.test.ts"] },
 ];
 const assertions = checks.map(({ type, command, args }) => ({
   type,

@@ -15,6 +15,7 @@
 - [x] Cross-platform Markdown-to-PDF rendering produces a readable one-page PDF verified by unpdf without LaTeX (proof: assertion:project.pdf_render)
 - [x] Job discovery enforces at least one optional connector and deduplicates idempotently via content hash (proof: assertion:project.discovery)
 - [x] Setup initializes personal data outside git in `~/.career` and bundles `camofox-plugin` with optional plugins (proof: assertion:project.setup)
+- [x] One-liner install scripts (`install.sh` and `install.ps1`) auto-install Node/pnpm/amy/sf, work without git, and use `.cmd` shims on Windows (proof: assertion:workspace.install_scripts)
 
 **Exit condition:** All required checks pass and Software Factory validates the sealed
 report against the current workspace files.

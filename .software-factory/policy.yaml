@@ -17,10 +17,10 @@ docs:
 # or a sentence in a pull request. See L3.GATE_HAS_FRESH_EVIDENCE.
 gates:
   typescript-workspace:
-    activation: ["package.json", "packages/**", "plugins/**", "skills/**", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".node-version", "**/*.[mM][jJ][sS]", ".github/workflows/software-factory.yml", ".software-factory/policy.yaml", "docs/typescript-workspace-gate.md"]
+    activation: ["package.json", "packages/**", "plugins/**", "skills/**", "install.sh", "install.ps1", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".node-version", "**/*.[mM][jJ][sS]", ".github/workflows/software-factory.yml", ".software-factory/policy.yaml", "docs/typescript-workspace-gate.md"]
     evidence: ".software-factory/evidence/typescript-workspace.json"
     plan: "docs/typescript-workspace-gate.md"
-    required_assertions: ["workspace.lint", "workspace.style_rejects_regressions", "workspace.typecheck", "ats.acceptance", "ats.harness_model", "workspace.no_mjs", "project.workflow", "project.pdf_render", "project.discovery", "project.setup"]
+    required_assertions: ["workspace.lint", "workspace.style_rejects_regressions", "workspace.typecheck", "ats.acceptance", "ats.harness_model", "workspace.no_mjs", "project.workflow", "project.pdf_render", "project.discovery", "project.setup", "workspace.install_scripts"]
 
 rules:
   # L0 — Error types live in one canonical module per domain
