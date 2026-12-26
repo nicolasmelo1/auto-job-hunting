@@ -1,6 +1,6 @@
-import { dirname, join, resolve } from "node:path";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, extname, join, resolve } from "node:path";
 import { homedir, platform } from "node:os";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -11,11 +11,23 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 export type SetupAnswers = {
   dataDir: string;
   candidateLocation: string;
+  baseResume?: string;
   agent: "claude-code" | "codex" | "antigravity" | "hermes";
   useTelegram: boolean;
   telegramOperatorId?: string;
   discoverySources: string[];
 };
+
+/** Copies a user-provided CV (PDF or Markdown) into dataDir/master-resume/ and returns the saved path. */
+export async function importBaseResume(dataDir: string, sourcePath: string): Promise<string> {
+  const cleaned = sourcePath.trim().replace(/^["']|["']$/g, "");
+  const resolved = resolve(cleaned);
+  const ext = extname(resolved).toLowerCase() === ".pdf" ? ".pdf" : ".md";
+  const destination = join(dataDir, "master-resume", `base-resume-current${ext}`);
+  await mkdir(join(dataDir, "master-resume"), { recursive: true });
+  await copyFile(resolved, destination);
+  return destination;
+}
 
 export function defaultDataDir(): string {
   return join(homedir(), ".career");
@@ -114,6 +126,7 @@ export function renderAmyProfileSnippet(answers: SetupAnswers): string {
     "    settings:",
     `      repository: ${JSON.stringify(REPO_ROOT)}`,
     `      dataDir: ${JSON.stringify(answers.dataDir)}`,
+    ...(answers.baseResume ? [`      baseResume: ${JSON.stringify(answers.baseResume)}`] : []),
     `      candidateLocation: ${JSON.stringify(answers.candidateLocation)}`,
     `      discoverySources: ${JSON.stringify(answers.discoverySources)}`,
     "      applications: []",
@@ -152,6 +165,7 @@ async function runInteractive(): Promise<void> {
   try {
     const dataDirInput = (await rl.question(`Personal data directory [${defaultDataDir()}]: `)).trim();
     const dataDir = dataDirInput ? resolve(dataDirInput) : defaultDataDir();
+    const cvInput = (await rl.question("Path to your CV (PDF or Markdown — you can drag & drop the file here) [skip]: ")).trim();
     const candidateLocation = (await rl.question("Your location (e.g., São Paulo, Brazil): ")).trim();
     const agentRaw = (await rl.question("Agent harness (claude-code / codex / antigravity / hermes) [claude-code]: ")).trim().toLowerCase();
     const agent = (["claude-code", "codex", "antigravity", "hermes"].includes(agentRaw)
@@ -174,8 +188,10 @@ async function runInteractive(): Promise<void> {
       : ["ats-public-api"];
 
     await initializeDataDir(dataDir);
+    const baseResume = cvInput ? await importBaseResume(dataDir, cvInput) : undefined;
     const snippet = renderAmyProfileSnippet({
       dataDir,
+      baseResume,
       candidateLocation,
       agent,
       useTelegram,

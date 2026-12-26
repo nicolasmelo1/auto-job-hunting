@@ -18,19 +18,11 @@ curl -fsSL https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/
 irm https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/install.ps1 | iex
 ```
 
-O instalador configura tudo e faz algumas perguntas rápidas (sua cidade, qual IA você usa e se quer receber avisos no Telegram).
+O instalador configura tudo e faz algumas perguntas rápidas — incluindo o **caminho do seu currículo (PDF ou texto)**, que você pode só arrastar para o terminal, e ele copia automaticamente para `~/.career/master-resume/`.
 
 ---
 
-## 2. Colocar seu currículo
-
-Coloque seu currículo (pode ser **PDF** ou texto) dentro da pasta `~/.career/master-resume/`.
-
-É só isso para começar. A cada vaga, se faltar algum detalhe, o sistema te pergunta e vai montando seu histórico automaticamente.
-
----
-
-## 3. Ver vagas
+## 2. Ver vagas
 
 - Adicione as empresas que você quer acompanhar em `~/.career/career-bank.yaml`.
 - Rode a descoberta ([`market-mapping`](skills/market-mapping/SKILL.md) e [`job-discovery`](skills/job-discovery/SKILL.md)) para encontrar vagas compatíveis com o seu perfil.
@@ -38,7 +30,7 @@ Coloque seu currículo (pode ser **PDF** ou texto) dentro da pasta `~/.career/ma
 
 ---
 
-## 4. Gerar currículos e aprovar
+## 3. Gerar currículos e aprovar
 
 Escolha os códigos das vagas no seu perfil (`~/.amy/config.yaml`) e rode:
 

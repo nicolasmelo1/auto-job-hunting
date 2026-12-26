@@ -1,5 +1,5 @@
-import { initializeDataDir, renderAmyProfileSnippet } from "../src/setup.ts";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { importBaseResume, initializeDataDir, renderAmyProfileSnippet } from "../src/setup.ts";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test from "node:test";
@@ -15,6 +15,19 @@ test("initializeDataDir creates clean external data directory outside git", asyn
     assert.match(resume, /Your Name/);
     assert.match(bank, /companies:/);
     assert.match(csv, /content_hash/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("importBaseResume copies a quoted PDF path into dataDir/master-resume", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "career-cv-"));
+  try {
+    const src = join(dir, "my-cv.pdf");
+    await writeFile(src, "%PDF-1.4 sample");
+    const saved = await importBaseResume(dir, `"${src}"`);
+    assert.equal(saved, join(dir, "master-resume", "base-resume-current.pdf"));
+    assert.equal(await readFile(saved, "utf8"), "%PDF-1.4 sample");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
