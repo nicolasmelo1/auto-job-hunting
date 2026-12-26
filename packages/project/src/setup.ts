@@ -150,33 +150,33 @@ async function writeIfMissing(filePath: string, content: string): Promise<void> 
 }
 
 async function runInteractive(): Promise<void> {
-  console.log("=== Configuração do auto-job-hunting ===\n");
-  console.log("Pressione Enter para aceitar o valor padrão entre [colchetes].\n");
+  console.log("=== auto-job-hunting setup ===\n");
+  console.log("Press Enter to accept the default value in [brackets].\n");
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const dataDirInput = (await rl.question(`1/6 Pasta dos seus dados pessoais (fora do código) [${defaultDataDir()}]: `)).trim();
+    const dataDirInput = (await rl.question(`1/6 Personal data folder (stored outside git) [${defaultDataDir()}]: `)).trim();
     const dataDir = dataDirInput ? resolve(dataDirInput) : defaultDataDir();
 
-    const cvInput = (await rl.question("2/6 Caminho do seu currículo (PDF ou texto — pode arrastar o arquivo aqui) [pular]: ")).trim();
-    const candidateLocation = (await rl.question("3/6 Sua cidade e país (ex: São Paulo, Brasil): ")).trim();
+    const cvInput = (await rl.question("2/6 Path to your CV (PDF or text — drag & drop the file here) [skip]: ")).trim();
+    const candidateLocation = (await rl.question("3/6 Your city and country (e.g., São Paulo, Brazil): ")).trim();
 
-    const agentRaw = (await rl.question("4/6 Qual IA você usa? (claude-code / codex / antigravity / hermes) [claude-code]: ")).trim().toLowerCase();
+    const agentRaw = (await rl.question("4/6 AI agent you use (claude-code / codex / antigravity / hermes) [claude-code]: ")).trim().toLowerCase();
     const agent = (["claude-code", "codex", "antigravity", "hermes"].includes(agentRaw)
       ? agentRaw
       : "claude-code") as SetupAnswers["agent"];
 
-    const tgRaw = (await rl.question("5/6 Quer usar Telegram para receber avisos e responder perguntas? (s/N): ")).trim().toLowerCase();
-    const useTelegram = tgRaw === "s" || tgRaw === "sim" || tgRaw === "y" || tgRaw === "yes";
+    const tgRaw = (await rl.question("5/6 Enable Telegram for notifications and quick replies? (y/N): ")).trim().toLowerCase();
+    const useTelegram = tgRaw === "y" || tgRaw === "yes";
     let telegramOperatorId: string | undefined;
     if (useTelegram) {
-      console.log("    Dica: crie um bot no @BotFather, salve TELEGRAM_BOT_TOKEN no ambiente da Amy e pegue seu ID numérico no @userinfobot.");
-      telegramOperatorId = (await rl.question("    Seu ID numérico do Telegram: ")).trim();
+      console.log("    Tip: create a bot via @BotFather, set TELEGRAM_BOT_TOKEN in Amy's env, and get your numeric ID from @userinfobot.");
+      telegramOperatorId = (await rl.question("    Your numeric Telegram user ID: ")).trim();
     }
 
-    console.log("6/6 Fontes de busca de vagas (todas opcionais, escolha pelo menos 1):");
-    console.log("    Opções: ats-public-api (grátis), camofox, ats-jobs-mcp, firecrawl, monid, jobspy");
-    const sourcesRaw = (await rl.question("    Fontes [ats-public-api]: ")).trim();
+    console.log("6/6 Job discovery sources (all optional, pick at least 1):");
+    console.log("    Options: ats-public-api (free), camofox, ats-jobs-mcp, firecrawl, monid, jobspy");
+    const sourcesRaw = (await rl.question("    Sources [ats-public-api]: ")).trim();
     const discoverySources = sourcesRaw
       ? sourcesRaw.split(",").map((s) => s.trim()).filter(Boolean)
       : ["ats-public-api"];
@@ -198,24 +198,24 @@ async function runInteractive(): Promise<void> {
     await mkdir(amyDir, { recursive: true });
     if (!existsSync(amyConfigPath)) {
       await writeFile(amyConfigPath, snippet, "utf8");
-      console.log(`\nConfiguração criada em ${amyConfigPath}`);
+      console.log(`\nCreated ${amyConfigPath}`);
     } else {
       const existing = await readFile(amyConfigPath, "utf8");
       if (!existing.includes("career:")) {
         await writeFile(amyConfigPath, `${existing.trimEnd()}\n\n${snippet}`, "utf8");
-        console.log(`\nPerfil 'career' adicionado em ${amyConfigPath}`);
+        console.log(`\nAdded 'career' profile to ${amyConfigPath}`);
       } else {
-        console.log(`\n${amyConfigPath} já possui um perfil 'career'.`);
+        console.log(`\n${amyConfigPath} already has a 'career' profile.`);
       }
     }
 
-    console.log(`\nPronto! Seus arquivos pessoais estão em ${dataDir} (fora do git).`);
+    console.log(`\nDone! Your personal files live in ${dataDir} (outside git).`);
     if (baseResume) {
-      console.log(`Currículo salvo em: ${baseResume}`);
+      console.log(`Base CV saved at: ${baseResume}`);
     } else {
-      console.log(`Coloque seu currículo em: ${join(dataDir, "master-resume")}`);
+      console.log(`Drop your CV into: ${join(dataDir, "master-resume")}`);
     }
-    console.log("Próximo passo: rode `amy --workflow career run`");
+    console.log("Next step: run `amy --workflow career run`");
   } finally {
     rl.close();
   }
