@@ -110,6 +110,24 @@ export async function initializeDataDir(dataDir: string): Promise<void> {
   );
 }
 
+/** Saves or updates a key=value entry in ~/.amy/.env without overwriting other variables. */
+export async function saveAmyEnvVar(amyDir: string, key: string, value: string): Promise<string> {
+  await mkdir(amyDir, { recursive: true });
+  const envPath = join(amyDir, ".env");
+  const existing = existsSync(envPath) ? await readFile(envPath, "utf8") : "";
+  const lines = existing ? existing.replace(/\r\n?/g, "\n").trimEnd().split("\n") : [];
+  const prefix = `${key}=`;
+  const entry = `${key}=${value.trim()}`;
+  const index = lines.findIndex((line) => line.startsWith(prefix));
+  if (index >= 0) {
+    lines[index] = entry;
+  } else {
+    lines.push(entry);
+  }
+  await writeFile(envPath, lines.join("\n") + "\n", { encoding: "utf8", mode: 0o600 });
+  return envPath;
+}
+
 export function renderAmyProfileSnippet(answers: SetupAnswers): string {
   const workflowPath = join(REPO_ROOT, "packages", "project", "src", "index.ts");
   const camofoxPath = join(REPO_ROOT, "plugins", "camofox-plugin", "src", "index.ts");
@@ -169,9 +187,11 @@ async function runInteractive(): Promise<void> {
     const tgRaw = (await rl.question("5/6 Enable Telegram for notifications and quick replies? (y/N): ")).trim().toLowerCase();
     const useTelegram = tgRaw === "y" || tgRaw === "yes";
     let telegramOperatorId: string | undefined;
+    let telegramBotToken: string | undefined;
     if (useTelegram) {
-      console.log("    Tip: create a bot via @BotFather, set TELEGRAM_BOT_TOKEN in Amy's env, and get your numeric ID from @userinfobot.");
+      console.log("    Tip: create a bot via @BotFather and get your numeric ID from @userinfobot.");
       telegramOperatorId = (await rl.question("    Your numeric Telegram user ID: ")).trim();
+      telegramBotToken = (await rl.question("    Your Telegram bot token (from @BotFather) [skip]: ")).trim();
     }
 
     console.log("6/6 Job discovery sources (all optional, pick at least 1):");
@@ -196,6 +216,10 @@ async function runInteractive(): Promise<void> {
     const amyDir = join(homedir(), ".amy");
     const amyConfigPath = join(amyDir, "config.yaml");
     await mkdir(amyDir, { recursive: true });
+    if (telegramBotToken) {
+      const envPath = await saveAmyEnvVar(amyDir, "TELEGRAM_BOT_TOKEN", telegramBotToken);
+      console.log(`\nSaved TELEGRAM_BOT_TOKEN to ${envPath}`);
+    }
     if (!existsSync(amyConfigPath)) {
       await writeFile(amyConfigPath, snippet, "utf8");
       console.log(`\nCreated ${amyConfigPath}`);

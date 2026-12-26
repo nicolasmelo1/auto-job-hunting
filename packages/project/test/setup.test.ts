@@ -1,4 +1,4 @@
-import { importBaseResume, initializeDataDir, renderAmyProfileSnippet } from "../src/setup.ts";
+import { importBaseResume, initializeDataDir, renderAmyProfileSnippet, saveAmyEnvVar } from "../src/setup.ts";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -28,6 +28,21 @@ test("importBaseResume copies a quoted PDF path into dataDir/master-resume", asy
     const saved = await importBaseResume(dir, `"${src}"`);
     assert.equal(saved, join(dir, "master-resume", "base-resume-current.pdf"));
     assert.equal(await readFile(saved, "utf8"), "%PDF-1.4 sample");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("saveAmyEnvVar writes and updates TELEGRAM_BOT_TOKEN without clobbering other vars", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "career-amy-env-"));
+  try {
+    await saveAmyEnvVar(dir, "OTHER_KEY", "keep-me");
+    const envPath = await saveAmyEnvVar(dir, "TELEGRAM_BOT_TOKEN", "123:abc");
+    await saveAmyEnvVar(dir, "TELEGRAM_BOT_TOKEN", "456:def");
+    const content = await readFile(envPath, "utf8");
+    assert.match(content, /^OTHER_KEY=keep-me$/m);
+    assert.match(content, /^TELEGRAM_BOT_TOKEN=456:def$/m);
+    assert.doesNotMatch(content, /123:abc/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
