@@ -29,6 +29,45 @@ export async function importBaseResume(dataDir: string, sourcePath: string): Pro
   return destination;
 }
 
+export const DISCOVERY_SOURCES = [
+  { id: "ats-public-api", desc: "Free — reads Greenhouse, Lever & Ashby career boards directly (no API key)" },
+  { id: "camofox", desc: "Built-in browser fallback for custom career pages (Amazon, Apple, Google)" },
+  { id: "ats-jobs-mcp", desc: "Open-source ATS MCP server (https://github.com/job-data-labs/ats-jobs-mcp)" },
+  { id: "firecrawl", desc: "Scrapes any custom career page; needs FIRECRAWL_API_KEY (https://firecrawl.dev)" },
+  { id: "monid", desc: "Free LinkedIn API & MCP gateway (https://monid.ai)" },
+  { id: "jobspy", desc: "Open-source scraper for LinkedIn, Indeed & Glassdoor (https://github.com/speedyapply/JobSpy)" },
+] as const;
+
+/** Parses comma-separated numbers (e.g. "1,2") or source IDs into validated discovery source IDs. */
+export function parseDiscoverySelection(input: string): string[] {
+  const trimmed = input.trim();
+  if (!trimmed) return ["ats-public-api"];
+  const picked: string[] = [];
+  for (const token of trimmed.split(/[,\s]+/).filter(Boolean)) {
+    const num = Number(token);
+    if (Number.isInteger(num) && num >= 1 && num <= DISCOVERY_SOURCES.length) {
+      picked.push(DISCOVERY_SOURCES[num - 1].id);
+    } else if (DISCOVERY_SOURCES.some((s) => s.id === token.toLowerCase())) {
+      picked.push(token.toLowerCase());
+    }
+  }
+  return picked.length > 0 ? [...new Set(picked)] : ["ats-public-api"];
+}
+
+/** Replaces an existing 'career:' workflow block or appends it cleanly. */
+export function upsertAmyConfig(existing: string, snippet: string): string {
+  if (!existing.trim()) return snippet;
+  const marker = "# --- auto-job-hunting (managed by pnpm setup) ---";
+  const endMarker = "# --- end auto-job-hunting ---";
+  const wrapped = `${marker}\n${snippet.trimEnd()}\n${endMarker}\n`;
+  const startIdx = existing.indexOf(marker);
+  const endIdx = existing.indexOf(endMarker);
+  if (startIdx >= 0 && endIdx > startIdx) {
+    return existing.slice(0, startIdx) + wrapped + existing.slice(endIdx + endMarker.length).replace(/^\r?\n/, "");
+  }
+  return `${existing.trimEnd()}\n\n${wrapped}`;
+}
+
 export function defaultDataDir(): string {
   return join(homedir(), ".career");
 }
@@ -169,7 +208,11 @@ async function writeIfMissing(filePath: string, content: string): Promise<void> 
 
 async function runInteractive(): Promise<void> {
   console.log("=== auto-job-hunting setup ===\n");
-  console.log("Press Enter to accept the default value in [brackets].\n");
+  console.log("Press Enter to accept the default value in [brackets].");
+  if (platform() === "win32") {
+    console.log("Windows tip: use Right-Click or Ctrl+Shift+V to paste (Ctrl+C cancels setup).");
+  }
+  console.log("");
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
@@ -177,7 +220,7 @@ async function runInteractive(): Promise<void> {
     const dataDir = dataDirInput ? resolve(dataDirInput) : defaultDataDir();
 
     const cvInput = (await rl.question("2/6 Path to your CV (PDF or text — drag & drop the file here) [skip]: ")).trim();
-    const candidateLocation = (await rl.question("3/6 Your city and country (e.g., São Paulo, Brazil): ")).trim();
+    const candidateLocation = (await rl.question("3/6 Your city and country (e.g., Lisbon, Portugal): ")).trim();
 
     const agentRaw = (await rl.question("4/6 AI agent you use (claude-code / codex / antigravity / hermes) [claude-code]: ")).trim().toLowerCase();
     const agent = (["claude-code", "codex", "antigravity", "hermes"].includes(agentRaw)
@@ -194,12 +237,17 @@ async function runInteractive(): Promise<void> {
       telegramBotToken = (await rl.question("    Your Telegram bot token (from @BotFather) [skip]: ")).trim();
     }
 
-    console.log("6/6 Job discovery sources (all optional, pick at least 1):");
-    console.log("    Options: ats-public-api (free), camofox, ats-jobs-mcp, firecrawl, monid, jobspy");
-    const sourcesRaw = (await rl.question("    Sources [ats-public-api]: ")).trim();
-    const discoverySources = sourcesRaw
-      ? sourcesRaw.split(",").map((s) => s.trim()).filter(Boolean)
-      : ["ats-public-api"];
+    console.log("6/6 Job discovery sources (pick at least 1 — enter numbers separated by commas, e.g. 1,2):");
+    DISCOVERY_SOURCES.forEach((source, i) => {
+      console.log(`    ${i + 1}. ${source.id.padEnd(15)} — ${source.desc}`);
+    });
+    const sourcesRaw = (await rl.question("    Choose sources [1]: ")).trim();
+    const discoverySources = parseDiscoverySelection(sourcesRaw);
+
+    let firecrawlKey: string | undefined;
+    if (discoverySources.includes("firecrawl")) {
+      firecrawlKey = (await rl.question("    FIRECRAWL_API_KEY (from https://firecrawl.dev) [skip]: ")).trim();
+    }
 
     await initializeDataDir(dataDir);
     const baseResume = cvInput ? await importBaseResume(dataDir, cvInput) : undefined;
@@ -220,18 +268,13 @@ async function runInteractive(): Promise<void> {
       const envPath = await saveAmyEnvVar(amyDir, "TELEGRAM_BOT_TOKEN", telegramBotToken);
       console.log(`\nSaved TELEGRAM_BOT_TOKEN to ${envPath}`);
     }
-    if (!existsSync(amyConfigPath)) {
-      await writeFile(amyConfigPath, snippet, "utf8");
-      console.log(`\nCreated ${amyConfigPath}`);
-    } else {
-      const existing = await readFile(amyConfigPath, "utf8");
-      if (!existing.includes("career:")) {
-        await writeFile(amyConfigPath, `${existing.trimEnd()}\n\n${snippet}`, "utf8");
-        console.log(`\nAdded 'career' profile to ${amyConfigPath}`);
-      } else {
-        console.log(`\n${amyConfigPath} already has a 'career' profile.`);
-      }
+    if (firecrawlKey) {
+      const envPath = await saveAmyEnvVar(amyDir, "FIRECRAWL_API_KEY", firecrawlKey);
+      console.log(`Saved FIRECRAWL_API_KEY to ${envPath}`);
     }
+    const existing = existsSync(amyConfigPath) ? await readFile(amyConfigPath, "utf8") : "";
+    await writeFile(amyConfigPath, upsertAmyConfig(existing, snippet), "utf8");
+    console.log(`\nSaved 'career' profile in ${amyConfigPath}`);
 
     console.log(`\nDone! Your personal files live in ${dataDir} (outside git).`);
     if (baseResume) {
@@ -240,6 +283,7 @@ async function runInteractive(): Promise<void> {
       console.log(`Drop your CV into: ${join(dataDir, "master-resume")}`);
     }
     console.log("Next step: run `amy --workflow career run`");
+    console.log("You can modify any of these settings at any time by running: pnpm setup");
   } finally {
     rl.close();
   }

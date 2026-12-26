@@ -1,4 +1,4 @@
-import { importBaseResume, initializeDataDir, renderAmyProfileSnippet, saveAmyEnvVar } from "../src/setup.ts";
+import { importBaseResume, initializeDataDir, parseDiscoverySelection, renderAmyProfileSnippet, saveAmyEnvVar, upsertAmyConfig } from "../src/setup.ts";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -46,6 +46,20 @@ test("saveAmyEnvVar writes and updates TELEGRAM_BOT_TOKEN without clobbering oth
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("parseDiscoverySelection accepts numbers, names, and defaults to ats-public-api", () => {
+  assert.deepEqual(parseDiscoverySelection(""), ["ats-public-api"]);
+  assert.deepEqual(parseDiscoverySelection("1, 2, 6"), ["ats-public-api", "camofox", "jobspy"]);
+  assert.deepEqual(parseDiscoverySelection("firecrawl, 1"), ["firecrawl", "ats-public-api"]);
+});
+
+test("upsertAmyConfig replaces managed block cleanly on re-run", () => {
+  const first = upsertAmyConfig("existing: true\n", "workflows:\n  career:\n    v: 1\n");
+  const second = upsertAmyConfig(first, "workflows:\n  career:\n    v: 2\n");
+  assert.match(second, /existing: true/);
+  assert.match(second, /v: 2/);
+  assert.doesNotMatch(second, /v: 1/);
 });
 
 test("renderAmyProfileSnippet bundles camofox-plugin and respects optional plugins", () => {
