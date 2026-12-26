@@ -64,7 +64,7 @@ if ! command -v sf >/dev/null 2>&1; then
   fi
   if [ -n "$SF_ASSET" ]; then
     mkdir -p "$HOME/.local/bin"
-    curl -fsSL "https://github.com/nicolasmelo1/software-factory/releases/download/v0.4.4/$SF_ASSET" -o "$HOME/.local/bin/sf"
+    curl -fsSL "https://github.com/nicolasmelo1/software-factory/releases/download/v0.4.5/$SF_ASSET" -o "$HOME/.local/bin/sf"
     chmod +x "$HOME/.local/bin/sf"
     export PATH="$HOME/.local/bin:$PATH"
   else
@@ -72,7 +72,7 @@ if ! command -v sf >/dev/null 2>&1; then
       curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
       export PATH="$HOME/.cargo/bin:$PATH"
     fi
-    cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.4 --locked
+    cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.5 --locked
     export PATH="$HOME/.cargo/bin:$PATH"
   fi
 fi

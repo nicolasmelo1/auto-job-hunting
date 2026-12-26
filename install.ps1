@@ -46,7 +46,7 @@ if (-not (Get-Command "sf" -ErrorAction SilentlyContinue)) {
     $env:Path = "$SfBinDir;$env:Path"
   } catch {
     if (Get-Command "cargo" -ErrorAction SilentlyContinue) {
-      cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.4 --locked
+      cargo install --git https://github.com/nicolasmelo1/software-factory --tag v0.4.5 --locked
     } else {
       Write-Warning "Prebuilt Windows binary for 'sf' is not published yet and 'cargo' is not installed. Continuing without 'sf' (see https://github.com/nicolasmelo1/software-factory/issues/80)."
     }
