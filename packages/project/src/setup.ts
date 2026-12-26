@@ -54,7 +54,7 @@ export function checkPrerequisites(): { ok: boolean; missing: { tool: string; hi
   const missing: { tool: string; hint: string }[] = [];
   for (const check of checks) {
     try {
-      execFileSync(check.tool, check.args, { stdio: "ignore" });
+      execFileSync(check.tool, check.args, { stdio: "ignore", shell: os === "win32" });
     } catch {
       missing.push({ tool: check.tool, hint: check.hint });
     }
@@ -153,12 +153,11 @@ async function runInteractive(): Promise<void> {
   console.log("=== auto-job-hunting setup (Windows / Linux / macOS) ===\n");
   const prereqs = checkPrerequisites();
   if (!prereqs.ok) {
-    console.log("Missing prerequisites detected:");
+    console.log("Optional/pending tools not yet on PATH:");
     for (const item of prereqs.missing) {
       console.log(`  - ${item.tool}: ${item.hint}`);
     }
-    console.log("\nInstall the missing tools above and re-run `pnpm setup`.");
-    process.exit(1);
+    console.log("\nContinuing setup so your ~/.career and ~/.amy/config.yaml are ready...\n");
   }
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
