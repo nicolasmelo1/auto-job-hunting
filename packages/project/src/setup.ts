@@ -54,6 +54,36 @@ export function parseDiscoverySelection(input: string): string[] {
   return picked.length > 0 ? [...new Set(picked)] : ["ats-public-api"];
 }
 
+/** Appends target company career URLs to career-bank.yaml without duplicating existing entries. */
+export async function addCompaniesToCareerBank(dataDir: string, urlsInput: string): Promise<number> {
+  const urls = urlsInput.split(/[,\s]+/).map((u) => u.trim()).filter((u) => /^https?:\/\//i.test(u));
+  if (urls.length === 0) return 0;
+  const bankPath = join(dataDir, "career-bank.yaml");
+  const existing = existsSync(bankPath) ? await readFile(bankPath, "utf8") : "companies:\n";
+  const entries: string[] = [];
+  for (const url of urls) {
+    if (existing.includes(url)) continue;
+    const host = new URL(url).hostname.toLowerCase();
+    const isPublicAts = /(greenhouse\.io|lever\.co|ashbyhq\.com)$/.test(host);
+    const connector = isPublicAts ? "ats-public-api" : "camofox";
+    const name = inferCompanyName(url);
+    entries.push(`  - name: ${JSON.stringify(name)}\n    careersUrl: ${JSON.stringify(url)}\n    connector: ${connector}`);
+  }
+  if (entries.length === 0) return 0;
+  const base = existing.includes("companies:") ? existing.trimEnd() : `${existing.trimEnd()}\ncompanies:`;
+  await writeFile(bankPath, `${base}\n${entries.join("\n")}\n`, "utf8");
+  return entries.length;
+}
+
+function inferCompanyName(url: string): string {
+  const parsed = new URL(url);
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  if (/(greenhouse\.io|lever\.co|ashbyhq\.com)$/i.test(parsed.hostname) && parts[0]) {
+    return parts[0];
+  }
+  return parsed.hostname.replace(/^(www|careers|jobs)\./i, "").split(".")[0] ?? parsed.hostname;
+}
+
 /** Replaces an existing 'career:' workflow block or appends it cleanly. */
 export function upsertAmyConfig(existing: string, snippet: string): string {
   if (!existing.trim()) return snippet;
@@ -206,6 +236,16 @@ async function writeIfMissing(filePath: string, content: string): Promise<void> 
   }
 }
 
+async function promptTelegramConfig(rl: ReturnType<typeof createInterface>) {
+  const tgRaw = (await rl.question("5/7 Enable Telegram for notifications and quick replies? (y/N): ")).trim().toLowerCase();
+  const useTelegram = tgRaw === "y" || tgRaw === "yes";
+  if (!useTelegram) return { useTelegram: false, telegramOperatorId: undefined, telegramBotToken: undefined };
+  console.log("    Tip: create a bot via @BotFather and get your numeric ID from @userinfobot.");
+  const telegramOperatorId = (await rl.question("    Your numeric Telegram user ID: ")).trim();
+  const telegramBotToken = (await rl.question("    Your Telegram bot token (from @BotFather) [skip]: ")).trim();
+  return { useTelegram: true, telegramOperatorId, telegramBotToken };
+}
+
 async function runInteractive(): Promise<void> {
   console.log("=== auto-job-hunting setup ===\n");
   console.log("Press Enter to accept the default value in [brackets].");
@@ -216,28 +256,20 @@ async function runInteractive(): Promise<void> {
 
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const dataDirInput = (await rl.question(`1/6 Personal data folder (stored outside git) [${defaultDataDir()}]: `)).trim();
+    const dataDirInput = (await rl.question(`1/7 Personal data folder (stored outside git) [${defaultDataDir()}]: `)).trim();
     const dataDir = dataDirInput ? resolve(dataDirInput) : defaultDataDir();
 
-    const cvInput = (await rl.question("2/6 Path to your CV (PDF or text — drag & drop the file here) [skip]: ")).trim();
-    const candidateLocation = (await rl.question("3/6 Your city and country (e.g., Lisbon, Portugal): ")).trim();
+    const cvInput = (await rl.question("2/7 Path to your CV (PDF or text — drag & drop the file here) [skip]: ")).trim();
+    const candidateLocation = (await rl.question("3/7 Your city and country (e.g., Lisbon, Portugal): ")).trim();
 
-    const agentRaw = (await rl.question("4/6 AI agent you use (claude-code / codex / antigravity / hermes) [claude-code]: ")).trim().toLowerCase();
+    const agentRaw = (await rl.question("4/7 AI agent you use (claude-code / codex / antigravity / hermes) [claude-code]: ")).trim().toLowerCase();
     const agent = (["claude-code", "codex", "antigravity", "hermes"].includes(agentRaw)
       ? agentRaw
       : "claude-code") as SetupAnswers["agent"];
 
-    const tgRaw = (await rl.question("5/6 Enable Telegram for notifications and quick replies? (y/N): ")).trim().toLowerCase();
-    const useTelegram = tgRaw === "y" || tgRaw === "yes";
-    let telegramOperatorId: string | undefined;
-    let telegramBotToken: string | undefined;
-    if (useTelegram) {
-      console.log("    Tip: create a bot via @BotFather and get your numeric ID from @userinfobot.");
-      telegramOperatorId = (await rl.question("    Your numeric Telegram user ID: ")).trim();
-      telegramBotToken = (await rl.question("    Your Telegram bot token (from @BotFather) [skip]: ")).trim();
-    }
+    const { useTelegram, telegramOperatorId, telegramBotToken } = await promptTelegramConfig(rl);
 
-    console.log("6/6 Job discovery sources (pick at least 1 — enter numbers separated by commas, e.g. 1,2):");
+    console.log("6/7 Job discovery sources (pick at least 1 — enter numbers separated by commas, e.g. 1,2):");
     DISCOVERY_SOURCES.forEach((source, i) => {
       console.log(`    ${i + 1}. ${source.id.padEnd(15)} — ${source.desc}`);
     });
@@ -249,7 +281,10 @@ async function runInteractive(): Promise<void> {
       firecrawlKey = (await rl.question("    FIRECRAWL_API_KEY (from https://firecrawl.dev) [skip]: ")).trim();
     }
 
+    const companiesRaw = (await rl.question("7/7 Target company career URLs to track (comma-separated, e.g. https://jobs.ashbyhq.com/stripe) [skip]: ")).trim();
+
     await initializeDataDir(dataDir);
+    const addedCompanies = companiesRaw ? await addCompaniesToCareerBank(dataDir, companiesRaw) : 0;
     const baseResume = cvInput ? await importBaseResume(dataDir, cvInput) : undefined;
     const snippet = renderAmyProfileSnippet({
       dataDir,
@@ -277,6 +312,9 @@ async function runInteractive(): Promise<void> {
     console.log(`\nSaved 'career' profile in ${amyConfigPath}`);
 
     console.log(`\nDone! Your personal files live in ${dataDir} (outside git).`);
+    if (addedCompanies > 0) {
+      console.log(`Added ${addedCompanies} target company URL(s) to career-bank.yaml.`);
+    }
     if (baseResume) {
       console.log(`Base CV saved at: ${baseResume}`);
     } else {

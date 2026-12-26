@@ -1,4 +1,4 @@
-import { importBaseResume, initializeDataDir, parseDiscoverySelection, renderAmyProfileSnippet, saveAmyEnvVar, upsertAmyConfig } from "../src/setup.ts";
+import { addCompaniesToCareerBank, importBaseResume, initializeDataDir, parseDiscoverySelection, renderAmyProfileSnippet, saveAmyEnvVar, upsertAmyConfig } from "../src/setup.ts";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -43,6 +43,21 @@ test("saveAmyEnvVar writes and updates TELEGRAM_BOT_TOKEN without clobbering oth
     assert.match(content, /^OTHER_KEY=keep-me$/m);
     assert.match(content, /^TELEGRAM_BOT_TOKEN=456:def$/m);
     assert.doesNotMatch(content, /123:abc/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("addCompaniesToCareerBank appends URLs with inferred connectors and skips duplicates", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "career-bank-"));
+  try {
+    await initializeDataDir(dir);
+    const input = "https://jobs.ashbyhq.com/stripe, https://www.amazon.jobs/en/";
+    assert.equal(await addCompaniesToCareerBank(dir, input), 2);
+    assert.equal(await addCompaniesToCareerBank(dir, input), 0);
+    const bank = await readFile(join(dir, "career-bank.yaml"), "utf8");
+    assert.match(bank, /name: "stripe"[\s\S]*connector: ats-public-api/);
+    assert.match(bank, /name: "amazon"[\s\S]*connector: camofox/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
