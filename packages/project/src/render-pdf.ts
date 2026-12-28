@@ -119,6 +119,38 @@ export function resolveRenderOptions(
   return { template, sectionOrder, maxPages };
 }
 
+const LOCK_ERROR_CODES = new Set(["EBUSY", "EPERM", "EACCES"]);
+
+/** Writes PDF bytes with short retries on Windows file-lock errors (EBUSY/EPERM/EACCES). */
+export async function writePdfWithLockRetry(
+  outputPath: string,
+  bytes: Buffer,
+  options: {
+    maxAttempts?: number;
+    delayMs?: number;
+    writer?: (path: string, data: Buffer) => Promise<void>;
+  } = {},
+): Promise<void> {
+  const maxAttempts = options.maxAttempts ?? 3;
+  const delayMs = options.delayMs ?? 200;
+  const writer = options.writer ?? ((p, d) => writeFile(p, d));
+  const fileName = outputPath.split(/[\\/]/).at(-1) ?? "resume.pdf";
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await writer(outputPath, bytes);
+      return;
+    } catch (error) {
+      const code = error instanceof Error && "code" in error ? String(error.code) : "";
+      if (!LOCK_ERROR_CODES.has(code)) throw error;
+      if (attempt === maxAttempts) {
+        throw new Error(`${fileName} está aberto em outro programa. Feche-o para continuar.`, { cause: error });
+      }
+      await new Promise((resolveWait) => setTimeout(resolveWait, delayMs));
+    }
+  }
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const args = process.argv.slice(2);
   const positional = args.filter((arg, i) => !arg.startsWith("--") && !args[i - 1]?.startsWith("--"));
@@ -130,6 +162,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   const defaults = await readAmyResumeDefaults();
   const options = resolveRenderOptions(args, defaults);
   const markdown = await readFile(resolve(input), "utf8");
-  await writeFile(resolve(dirname(output), output.split(/[\\/]/).at(-1) ?? output), renderMarkdownToPdf(markdown, options));
+  const outPath = resolve(dirname(output), output.split(/[\\/]/).at(-1) ?? output);
+  await writePdfWithLockRetry(outPath, renderMarkdownToPdf(markdown, options));
   console.log(`Generated ${output} (template=${options.template}, maxPages=${options.maxPages})`);
 }

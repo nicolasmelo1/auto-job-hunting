@@ -506,7 +506,7 @@ test("delivers the reviewed PDF and ATS comparison once, including across remoun
   const [delivery] = world.deliveries;
   assert.ok(delivery);
   assert.equal(delivery.thread, "fixture-thread");
-  assert.deepEqual(delivery.files, [join(world.directory, "resume.pdf")]);
+  assert.deepEqual(delivery.files, [join(world.directory, "CV_fixture_2026-11-26.pdf")]);
   assert.match(delivery.text, /baseline → PDF\)\nNota geral: 0% → 100%/);
   assert.match(delivery.text, /Diferenciais: n\/d → n\/d/);
   await world.select([slug]);

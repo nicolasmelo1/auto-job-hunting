@@ -1,6 +1,6 @@
 import { extractText, getDocumentProxy } from "unpdf";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { readAmyResumeDefaults, resolveRenderOptions } from "../src/render-pdf.ts";
+import { readAmyResumeDefaults, resolveRenderOptions, writePdfWithLockRetry } from "../src/render-pdf.ts";
 import { renderMarkdownToPdf, reorderMarkdownSections } from "../src/pdf.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -134,4 +134,38 @@ test("readAmyResumeDefaults parses inline comments, multiline lists, AMY_HOME, a
   } finally {
     await rm(customAmyHome, { recursive: true, force: true });
   }
+});
+
+test("writePdfWithLockRetry retries EBUSY/EPERM/EACCES and fails clearly when still locked", async () => {
+  let attempts = 0;
+  const pdfBytes = Buffer.from("%PDF-1.4 test");
+
+  // Locked twice, then released on 3rd attempt
+  await writePdfWithLockRetry("/tmp/resume.pdf", pdfBytes, {
+    maxAttempts: 3,
+    delayMs: 5,
+    writer: async () => {
+      attempts += 1;
+      if (attempts < 3) {
+        const err = new Error("resource busy") as NodeJS.ErrnoException;
+        err.code = "EBUSY";
+        throw err;
+      }
+    },
+  });
+  assert.equal(attempts, 3);
+
+  // Permanently locked -> clear Portuguese message
+  await assert.rejects(
+    () => writePdfWithLockRetry("/tmp/resume.pdf", pdfBytes, {
+      maxAttempts: 2,
+      delayMs: 5,
+      writer: async () => {
+        const err = new Error("permission denied") as NodeJS.ErrnoException;
+        err.code = "EPERM";
+        throw err;
+      },
+    }),
+    /resume\.pdf está aberto em outro programa\. Feche-o para continuar\./,
+  );
 });

@@ -65,7 +65,8 @@ corrija frases truncadas, gramática, paralelismo, repetições, traduções lit
 Nunca acrescente, remova ou fortaleça fatos na revisão (preserve números, datas, cargos, empresas, ressalvas e o grau exato de participação).
 Se o texto não couber no limite de páginas configurado, remova o item menos relevante para a vaga em vez de truncar frases.
 Cite fornecedores ou concorrentes apenas quando isso for relevante para a vaga.
-Gere um PDF com texto extraível dentro do limite de páginas configurado, conferindo o resultado antes de responder.`,
+Gere um PDF com texto extraível dentro do limite de páginas configurado, conferindo o resultado antes de responder.
+Se resume.pdf estiver bloqueado/aberto em outro programa (EBUSY/EPERM/EACCES), não faça esperas longas nem retentativas manuais: informe o bloqueio imediatamente.`,
   },
   proof: {
     files: ["proof-review.md"],
