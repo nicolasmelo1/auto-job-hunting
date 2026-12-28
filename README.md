@@ -48,6 +48,7 @@ amy --workflow career run
 
 - **Automatic discovery & cheap pre-filtering:** When `applications` is empty, Amy builds `<dataDir>/market-profile.md` from your CV (regenerating automatically whenever your CV changes), collects jobs round-robin across companies, deduplicates by canonical URL and content hash, applies a non-AI keyword & location pre-filter (never silently dropping ambiguous locations), records selection/rejection reasons in `<dataDir>/market_research.csv`, and selects up to `maxJobsPerRun` (default `5`) jobs per run.
 - **Discover-only mode:** Set `discoverOnly: true` under `workflows.career.settings` in `~/.amy/config.yaml` to discover and list jobs in `market_research.csv` without generating resumes.
+- **Disable automatic discovery:** Set `autoDiscover: false` under `workflows.career.settings` in `~/.amy/config.yaml` to skip automatic discovery and only process IDs listed in `applications`.
 - **`ATS_API_KEY` (optional):** If set in `.env` or your environment, ATS scoring uses the HTTP model directly; if omitted, Amy falls back to your configured AI agent harness.
 - **Telegram (optional):** If enabled during setup, enable **Topics / Threaded Mode** for your bot in `@BotFather`, open a private chat with the bot, and send `/start` before running `amy --workflow career doctor`.
 

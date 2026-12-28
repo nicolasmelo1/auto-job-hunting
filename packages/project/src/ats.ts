@@ -24,8 +24,12 @@ export async function resumeScoreCaption(directory: string, expectedReportSha256
     ["keywordCoverage", "Cobertura de palavras-chave"],
   ] as const;
   const format = (score: number | null) => score == null ? "n/d" : `${score}%`;
+  const warning = before.overall != null && after.overall != null && after.overall < before.overall
+    ? [`⚠️ Atenção: a nota geral do CV adaptado (${after.overall}%) ficou menor que a do original (${before.overall}%).`]
+    : [];
   return ["Currículo adaptado · ATS (baseline → PDF)",
-    ...metrics.map(([key, label]) => `${label}: ${format(before[key])} → ${format(after[key])}`)].join("\n");
+    ...metrics.map(([key, label]) => `${label}: ${format(before[key])} → ${format(after[key])}`),
+    ...warning].join("\n");
 }
 
 export async function proofComparison(directory: string): Promise<string> {
