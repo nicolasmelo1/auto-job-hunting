@@ -20,7 +20,7 @@ const STOP_WORDS = new Set([
 ]);
 
 /** Reads a candidate CV (PDF or Markdown/text in any language) and returns plain text + SHA-256. */
-export async function readCandidateCv(
+async function readCandidateCv(
   dataDir: string,
   baseResume?: string,
 ): Promise<{ text: string; sha256: string } | undefined> {
@@ -48,7 +48,7 @@ export async function readCandidateCv(
 }
 
 /** Extracts language-agnostic high-signal keywords from CV text. */
-export function extractProfileKeywords(cvText: string): string[] {
+function extractProfileKeywords(cvText: string): string[] {
   const counts = new Map<string, number>();
   const normalized = cvText.normalize("NFKC").toLowerCase();
   for (const match of normalized.matchAll(/[\p{L}\p{N}][\p{L}\p{N}+#.-]{2,}/gu)) {

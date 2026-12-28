@@ -24,7 +24,7 @@ export type CareerBankEntry = {
   connector: string;
 };
 
-export type DiscoveryWarning = {
+type DiscoveryWarning = {
   company: string;
   url: string;
   reason: string;

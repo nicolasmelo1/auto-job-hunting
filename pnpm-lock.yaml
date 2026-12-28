@@ -241,8 +241,8 @@ importers:
   packages/project:
     dependencies:
       '@amykit/core':
-        specifier: 0.11.0
-        version: 0.11.0
+        specifier: 0.12.0
+        version: 0.12.0
       ats:
         specifier: workspace:*
         version: link:../ats
@@ -251,11 +251,11 @@ importers:
         version: 1.9.1
     devDependencies:
       '@amykit/plugin-file-queue':
-        specifier: 0.11.0
-        version: 0.11.0
+        specifier: 0.12.0
+        version: 0.12.0
       '@amykit/plugin-serial-engine':
-        specifier: 0.11.0
-        version: 0.11.0
+        specifier: 0.12.0
+        version: 0.12.0
       '@career-engineering/config':
         specifier: workspace:*
         version: link:../config
@@ -272,8 +272,8 @@ importers:
   plugins/camofox-plugin:
     dependencies:
       '@amykit/core':
-        specifier: 0.11.0
-        version: 0.11.0
+        specifier: 0.12.0
+        version: 0.12.0
     devDependencies:
       '@career-engineering/config':
         specifier: workspace:*
@@ -290,14 +290,14 @@ importers:
 
 packages:
 
-  '@amykit/core@0.11.0':
-    resolution: {integrity: sha512-b5k6RURb8LaDAhfpQj+ZiiHjcCECZQMX+oo02lbh+yyyfFuEoiDnrVpr3DXzU/R1jsKotHa4/Utezsnkw332ZA==}
+  '@amykit/core@0.12.0':
+    resolution: {integrity: sha512-RSPf8wVZ4jqSaC60MwpzSRCMDwxixN0VjzfaJL3DvEAm63/Dv7h8cnfPli9VhoLtnKZPDb2xq+b7zd0LnGQ4Ew==}
 
-  '@amykit/plugin-file-queue@0.11.0':
-    resolution: {integrity: sha512-6mBnAfVQBqg3DUFTEF1HosUtt9qtQcqFkpElVL6Of2IMNQBzvzRIg34kYT9o/4ZAPEJliH0zufXOB0mkewiTaA==}
+  '@amykit/plugin-file-queue@0.12.0':
+    resolution: {integrity: sha512-auco6/a5xu5S4CAhE0AlvL7Ihh2KrlTYrIXhQBd/iiRbrNd1SoUcdjp47Fo/G9qbONNqasXAlgnH+xk2fouK6A==}
 
-  '@amykit/plugin-serial-engine@0.11.0':
-    resolution: {integrity: sha512-pkbcOKy1IWRjWXlX65LIKlP7j8CPRjPnjUvphvAebyDEpYcGHK/9eZZfU30yb8rGknGHE7VYUbOCO2fDES1nkA==}
+  '@amykit/plugin-serial-engine@0.12.0':
+    resolution: {integrity: sha512-24/eXCovESWMgf/W61k5gPenWpuNSSwkMEVySa4ENs3QnbZ1guP+aw/JbzWM3NTVSBBV50KgbJBbrpYoLftZoA==}
 
   '@cacheable/memory@2.2.2':
     resolution: {integrity: sha512-3hVfIqv0zB6W6TmFQS/O5qJY5G/PHpIFWn97VJso4m/GhjQra3X5Pwr7ST1e2QH5I0XBVCY55IK4ZvaP/HO1qw==}
@@ -1060,15 +1060,15 @@ packages:
 
 snapshots:
 
-  '@amykit/core@0.11.0': {}
+  '@amykit/core@0.12.0': {}
 
-  '@amykit/plugin-file-queue@0.11.0':
+  '@amykit/plugin-file-queue@0.12.0':
     dependencies:
-      '@amykit/core': 0.11.0
+      '@amykit/core': 0.12.0
 
-  '@amykit/plugin-serial-engine@0.11.0':
+  '@amykit/plugin-serial-engine@0.12.0':
     dependencies:
-      '@amykit/core': 0.11.0
+      '@amykit/core': 0.12.0
 
   '@cacheable/memory@2.2.2':
     dependencies:

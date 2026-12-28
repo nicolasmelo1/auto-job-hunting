@@ -10,7 +10,7 @@
     "test:e2e": "node --test test/browser.e2e.test.ts"
   },
   "dependencies": {
-    "@amykit/core": "0.11.0"
+    "@amykit/core": "0.12.0"
   },
   "devDependencies": {
     "@career-engineering/config": "workspace:*",
