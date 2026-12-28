@@ -1,11 +1,11 @@
 import { digest, optionalFile } from "./artifacts.ts";
 import { extname, join, resolve } from "node:path";
+import { extractText, getDocumentProxy } from "unpdf";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 
 export type Baseline = { file: string; sha256: string };
 
 export const currentBase = "master-resume/base-resume-current.md";
-const originalBase = "master-resume/Nicolas_Leal_Base_Resume_v1.1.md";
 
 export async function snapshotBaseline(directory: string, dataDir: string, configured: string): Promise<Baseline> {
   const pdf = extname(configured).toLowerCase() === ".pdf";
@@ -31,12 +31,47 @@ async function readBase(dataDir: string, configured: string): Promise<Buffer> {
     const found = await optionalFile(candidate);
     if (found) return found;
   }
-  return readFile(resolve(dataDir, normalized === currentBase ? originalBase : normalized));
+  return readFile(resolve(dataDir, normalized));
 }
 
-export async function seedCurrentBase(dataDir: string): Promise<void> {
-  const path = join(dataDir, currentBase);
-  if (!(await optionalFile(path))) await writeFile(path, await readBase(dataDir, currentBase), { flag: "wx" });
+function isPlaceholderTemplate(text: string): boolean {
+  return /^#\s*Your Name\b/m.test(text.trim()) || text.includes("Replace this file with your base resume");
+}
+
+async function extractResumeMarkdown(sourcePath: string, bytes: Buffer): Promise<string> {
+  if (extname(sourcePath).toLowerCase() !== ".pdf") return bytes.toString("utf8");
+  const pdf = await getDocumentProxy(new Uint8Array(bytes));
+  const { text } = await extractText(pdf, { mergePages: true });
+  const cleaned = String(text ?? "").trim();
+  if (cleaned.length < 40) {
+    throw new Error(`Could not extract readable text from PDF base resume: ${sourcePath}`);
+  }
+  return `${cleaned}\n`;
+}
+
+export async function seedCurrentBase(dataDir: string, configuredBase?: string): Promise<void> {
+  const targetPath = join(dataDir, currentBase);
+  const existing = await optionalFile(targetPath);
+  if (existing && !isPlaceholderTemplate(existing.toString("utf8"))) return;
+
+  const sourceCandidates = [
+    ...(configuredBase ? [configuredBase] : []),
+    "master-resume/base-resume-current.pdf",
+  ];
+  for (const candidate of sourceCandidates) {
+    const normalized = candidate.replace(/^career-search[\\/]/, "");
+    const resolved = resolve(dataDir, normalized);
+    const bytes = await optionalFile(resolved) ?? await optionalFile(resolve(dataDir, candidate));
+    if (!bytes) continue;
+    const markdown = await extractResumeMarkdown(resolved, bytes);
+    if (isPlaceholderTemplate(markdown)) continue;
+    await mkdir(join(dataDir, "master-resume"), { recursive: true });
+    await writeFile(targetPath, markdown, "utf8");
+    return;
+  }
+  throw new Error(
+    `No valid base resume found in ${join(dataDir, "master-resume")}. Configure baseResume (PDF or Markdown) or run \`pnpm setup\`.`,
+  );
 }
 
 export async function archiveProfileResumes(dataDir: string): Promise<void> {

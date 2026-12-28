@@ -26,7 +26,8 @@ export async function postQuestions(
   }
   const thread = await conversation.open(workId, `Candidatura · ${workId}`);
   const ask = `clarifying-${now.getTime()}`;
-  const text = `${questions}\n\nResponda neste tópico. Ao terminar, use /decide ou toque em “${finished}”.`;
+  const extraFacts = "Outros fatos (opcional): se houver alguma experiência, projeto ou resultado relevante que ajude a melhorar sua nota, inclua na resposta — isso será salvo no seu Evidence Bank.";
+  const text = `${questions}\n\n${extraFacts}\n\nResponda neste tópico. Ao terminar, use /decide ou toque em “${finished}”.`;
   await conversation.post(thread, {
     text,
     ...(conversation.asks ? { ask: { id: ask, prompt: text, form: "choice", answers: [finished, "Continuar pelo /decide"] } } : {}),
