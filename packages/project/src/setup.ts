@@ -394,6 +394,20 @@ async function finalizeAmyPluginsAndDoctor(
   }
 }
 
+function printSetupSummary(doctorOk: boolean, dataDir: string, addedCompanies: number, baseResume?: string): void {
+  if (doctorOk) {
+    console.log(`\nDone! Your personal files live in ${dataDir} (outside git).`);
+  } else {
+    console.log(`\nSetup incomplete — resolve the doctor findings above. Your personal files live in ${dataDir}.`);
+  }
+  if (addedCompanies > 0) {
+    console.log(`Added ${addedCompanies} target company URL(s) to career-bank.yaml.`);
+  }
+  console.log(baseResume ? `Base CV saved at: ${baseResume}` : `Drop your CV into: ${join(dataDir, "master-resume")}`);
+  console.log("Next step: run `amy --workflow career run`");
+  console.log("You can modify any of these settings at any time by running: pnpm setup");
+}
+
 async function runInteractive(): Promise<void> {
   console.log("=== auto-job-hunting setup ===\n");
   console.log("Press Enter to accept the default value in [brackets].");
@@ -460,22 +474,7 @@ async function runInteractive(): Promise<void> {
     console.log(`\nSaved 'career' profile in ${amyConfigPath}`);
 
     const doctorOk = await finalizeAmyPluginsAndDoctor(amyDir, { agent, useTelegram });
-
-    if (doctorOk) {
-      console.log(`\nDone! Your personal files live in ${dataDir} (outside git).`);
-    } else {
-      console.log(`\nSetup incomplete — resolve the doctor findings above. Your personal files live in ${dataDir}.`);
-    }
-    if (addedCompanies > 0) {
-      console.log(`Added ${addedCompanies} target company URL(s) to career-bank.yaml.`);
-    }
-    if (baseResume) {
-      console.log(`Base CV saved at: ${baseResume}`);
-    } else {
-      console.log(`Drop your CV into: ${join(dataDir, "master-resume")}`);
-    }
-    console.log("Next step: run `amy --workflow career run`");
-    console.log("You can modify any of these settings at any time by running: pnpm setup");
+    printSetupSummary(doctorOk, dataDir, addedCompanies, baseResume);
   } finally {
     rl.close();
   }

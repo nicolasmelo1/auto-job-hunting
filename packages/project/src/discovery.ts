@@ -400,6 +400,30 @@ async function loadExistingUrlSet(dataDir: string): Promise<Set<string>> {
   return new Set(rows.slice(1).map((r) => canonicalJobUrl(r[urlIdx] ?? "")).filter(Boolean));
 }
 
+async function collectFreshByCompany(
+  bankYaml: string,
+  existingUrls: ReadonlySet<string>,
+  ctx: ConnectorContext,
+): Promise<{ byCompany: Map<string, DiscoveredJob[]>; warnings: DiscoveryWarning[] }> {
+  const byCompany = new Map<string, DiscoveredJob[]>();
+  const warnings: DiscoveryWarning[] = [];
+  for (const company of parseCareerBank(bankYaml)) {
+    try {
+      const result = await fetchCompanyJobs(company, ctx);
+      if (result.warning) warnings.push(result.warning);
+      const fresh = result.jobs.filter((j) => !existingUrls.has(canonicalJobUrl(j.url)));
+      if (fresh.length > 0) byCompany.set(company.name, fresh);
+    } catch (error) {
+      warnings.push({
+        company: company.name,
+        url: company.careersUrl,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { byCompany, warnings };
+}
+
 /** Discovers jobs from career-bank.yaml, deduplicates before limiting, distributes round-robin, and reports warnings. */
 export async function discoverJobsReport(
   dataDir: string,
@@ -415,37 +439,22 @@ export async function discoverJobsReport(
   const limit = Math.max(0, options.limit ?? 5);
   if (limit === 0) return { ids: [], added: 0, warnings: [] };
 
-  const sources = options.sources ?? ["ats-public-api"];
   const ctx: ConnectorContext = {
     fetchImpl: options.fetchImpl ?? fetch,
     limit: createPoliteLimiter(options.minDelayMs ?? 0),
     timeoutMs: options.timeoutMs ?? 15_000,
-    sources,
+    sources: options.sources ?? ["ats-public-api"],
   };
 
   const bankYaml = await readFile(join(dataDir, "career-bank.yaml"), "utf8").catch(() => "");
-  const warnings: DiscoveryWarning[] = [];
+  let warnings: DiscoveryWarning[] = [];
   let added = 0;
 
   if (bankYaml) {
     const existingUrls = await loadExistingUrlSet(dataDir);
-    const byCompany = new Map<string, DiscoveredJob[]>();
-    for (const company of parseCareerBank(bankYaml)) {
-      try {
-        const result = await fetchCompanyJobs(company, ctx);
-        if (result.warning) warnings.push(result.warning);
-        const fresh = result.jobs.filter((j) => !existingUrls.has(canonicalJobUrl(j.url)));
-        if (fresh.length > 0) byCompany.set(company.name, fresh);
-      } catch (error) {
-        warnings.push({
-          company: company.name,
-          url: company.careersUrl,
-          reason: error instanceof Error ? error.message : String(error),
-        });
-      }
-    }
-
-    const distributed = roundRobinJobs(byCompany, limit);
+    const collected = await collectFreshByCompany(bankYaml, existingUrls, ctx);
+    warnings = collected.warnings;
+    const distributed = roundRobinJobs(collected.byCompany, limit);
     const annotated = options.filterJob
       ? distributed.map((job) => {
           const verdict = options.filterJob!(job);
