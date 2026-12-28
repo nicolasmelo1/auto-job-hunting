@@ -9,13 +9,14 @@ import { type Proof, digest, fileDigest, optionalFile, proofMatches, readFeedbac
 import { alreadySubmitted, archiveProfileResumes, currentBase, seedCurrentBase, snapshotBaseline } from "./profile.ts";
 import { appendFile, readFile, rm, writeFile } from "node:fs/promises";
 import { applicationSlug, prepareApplication, selectedApplications } from "./applications.ts";
+import { ensureMarketProfile, prefilterJob } from "./market-profile.ts";
 import { escalationQuestions, renderCandidateQuestions } from "./questions.ts";
 import { evaluate, freeze, frozenInputs, proofComparison, resumeScoreCaption } from "./ats.ts";
 import { extractText, getDocumentProxy } from "unpdf";
 import { isAbsolute, join } from "node:path";
 import { isLeverPosting, leverPosting, leverPostingStatus } from "./lever.ts";
 import { renderStepPrompt, steps } from "./steps.ts";
-import { discoverJobsFromCareerBank } from "./discovery.ts";
+import { discoverJobsReport } from "./discovery.ts";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 
@@ -27,6 +28,7 @@ const configSchema = {
   baseResume: { type: "string", description: "Currículo base Markdown ou PDF, relativo ao dataDir ou absoluto.", default: currentBase },
   discoverySources: { type: "string[]", description: "Fontes de descoberta de vagas.", default: ["ats-public-api"] },
   maxJobsPerRun: { type: "number", description: "Máximo de vagas descobertas automaticamente por execução.", default: 5 },
+  discoverOnly: { type: "boolean", description: "Quando true, apenas descobre e registra vagas no CSV sem preparar currículos.", default: false },
   "policy.maxRevisions": { type: "number", description: "Máximo de revisões automáticas após a primeira prova.", default: policy.maxRevisions },
 } satisfies ConfigSchema;
 
@@ -86,12 +88,20 @@ export const plugin = defineWorkflow({
   before,
   async discover({ config, ctx, ports: { queue, store } }) {
     const dataDir = resolveDataDir(config);
-    const entries = config.applications.length > 0
-      ? config.applications
-      : await discoverJobsFromCareerBank(dataDir, {
-          sources: config.discoverySources,
-          limit: config.maxJobsPerRun,
-        });
+    let entries = config.applications;
+    if (entries.length === 0) {
+      const profile = await ensureMarketProfile(dataDir, config.candidateLocation, config.baseResume);
+      const report = await discoverJobsReport(dataDir, {
+        sources: config.discoverySources,
+        limit: config.maxJobsPerRun,
+        filterJob: (job) => prefilterJob(job, profile),
+      });
+      for (const warning of report.warnings) {
+        console.warn(`[discovery] ${warning.company} (${warning.url}): ${warning.reason}`);
+      }
+      if (config.discoverOnly) return [];
+      entries = report.ids;
+    }
     const selected = await selectedApplications(dataDir, entries);
     for (const application of selected) await prepareApplication(dataDir, application);
     if (queue && store) await reconcileSubmissions(dataDir, store.all(), queue, ctx.now());
