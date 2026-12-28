@@ -27,6 +27,7 @@ const configSchema = {
   candidateLocation: { type: "string", description: "Localização do candidato (ex: São Paulo, Brazil).", default: "" },
   baseResume: { type: "string", description: "Currículo base Markdown ou PDF, relativo ao dataDir ou absoluto.", default: currentBase },
   discoverySources: { type: "string[]", description: "Fontes de descoberta de vagas.", default: ["ats-public-api"] },
+  autoDiscover: { type: "boolean", description: "Quando false, desativa a descoberta automática de vagas.", default: true },
   maxJobsPerRun: { type: "number", description: "Máximo de vagas descobertas automaticamente por execução.", default: 5 },
   minDiscoveryIntervalMs: { type: "number", description: "Intervalo mínimo (ms) entre coletas automáticas de vagas.", default: 900_000 },
   discoverOnly: { type: "boolean", description: "Quando true, apenas descobre e registra vagas no CSV sem preparar currículos.", default: false },
@@ -90,7 +91,7 @@ export const plugin = defineWorkflow({
   async discover({ config, ctx, ports: { queue, store } }) {
     const dataDir = resolveDataDir(config);
     let entries = config.applications;
-    if (entries.length === 0 && await optionalFile(join(dataDir, "career-bank.yaml"))) {
+    if (config.autoDiscover && entries.length === 0 && await optionalFile(join(dataDir, "career-bank.yaml"))) {
       const profile = await ensureMarketProfile(dataDir, config.candidateLocation, config.baseResume);
       const report = await discoverJobsReport(dataDir, {
         sources: config.discoverySources,
