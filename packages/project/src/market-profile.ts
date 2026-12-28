@@ -8,18 +8,61 @@ import { optionalFile } from "./artifacts.ts";
 export type MarketProfile = {
   cvSha256: string;
   keywords: string[];
+  roleTerms: string[];
   candidateLocation: string;
+};
+
+export type FilterVerdict = {
+  status: "NEW" | "REVIEW" | "REJECTED";
+  score: number;
+  reason: string;
 };
 
 const STOP_WORDS = new Set([
   "the", "and", "for", "with", "from", "that", "this", "have", "will", "your", "are", "was", "were",
   "para", "com", "por", "uma", "dos", "das", "que", "como", "mais", "entre", "sobre", "anos",
-  "con", "los", "las", "del", "una", "por", "para", "como", "sobre", "und", "der", "die", "das",
-  "les", "des", "avec", "pour", "dans", "sur", "experience", "skills", "summary", "education",
-  "work", "role", "team", "company", "present", "email", "phone", "address", "resume", "curriculum",
+  "con", "los", "las", "del", "una", "und", "der", "die", "les", "des", "avec", "pour", "dans",
+  "sur", "experience", "skills", "summary", "education", "work", "role", "team", "company",
+  "present", "email", "phone", "address", "resume", "curriculum", "name", "city", "country",
 ]);
 
-/** Reads a candidate CV (PDF or Markdown/text in any language) and returns plain text + SHA-256. */
+const KNOWN_GEO_REGIONS: readonly { pattern: RegExp; canonical: string }[] = [
+  { pattern: /\b(?:us|usa|u\.s\.|u\.s\.a\.|united states|america)\b/i, canonical: "united states" },
+  { pattern: /,\s*(?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b/, canonical: "united states" },
+  { pattern: /\b(?:san francisco|new york|seattle|austin|boston|chicago|los angeles|miami|denver|atlanta)\b/i, canonical: "united states" },
+  { pattern: /\b(?:uk|u\.k\.|united kingdom|england|scotland|london|manchester|edinburgh)\b/i, canonical: "united kingdom" },
+  { pattern: /\b(?:canada|toronto|vancouver|montreal|ottawa)\b/i, canonical: "canada" },
+  { pattern: /\b(?:germany|deutschland|berlin|munich|hamburg|frankfurt)\b/i, canonical: "germany" },
+  { pattern: /\b(?:france|paris|lyon)\b/i, canonical: "france" },
+  { pattern: /\b(?:spain|espana|madrid|barcelona)\b/i, canonical: "spain" },
+  { pattern: /\b(?:portugal|lisbon|lisboa|porto)\b/i, canonical: "portugal" },
+  { pattern: /\b(?:brazil|brasil|sao paulo|rio de janeiro|curitiba|belo horizonte)\b/i, canonical: "brazil" },
+  { pattern: /\b(?:netherlands|amsterdam|rotterdam)\b/i, canonical: "netherlands" },
+  { pattern: /\b(?:ireland|dublin)\b/i, canonical: "ireland" },
+  { pattern: /\b(?:australia|sydney|melbourne)\b/i, canonical: "australia" },
+  { pattern: /\b(?:india|bangalore|bengaluru|mumbai|hyderabad|delhi)\b/i, canonical: "india" },
+  { pattern: /\b(?:japan|tokyo|osaka)\b/i, canonical: "japan" },
+  { pattern: /\b(?:singapore)\b/i, canonical: "singapore" },
+  { pattern: /\b(?:poland|warsaw|krakow)\b/i, canonical: "poland" },
+  { pattern: /\b(?:sweden|stockholm)\b/i, canonical: "sweden" },
+];
+
+/** Validates extracted CV text and rejects image-only PDFs or untouched template files. */
+function validateCvText(text: string): void {
+  const trimmed = text.trim();
+  if (/^#\s*Your Name\b/m.test(trimmed) || trimmed.includes("Replace this file with your base resume")) {
+    throw new Error(
+      "Your CV is still the placeholder template ('Your Name'). Replace base-resume-current.md or import your real CV via `pnpm setup`.",
+    );
+  }
+  const words = trimmed.match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+  if (trimmed.length < 40 || words.length < 8) {
+    throw new Error(
+      "Could not extract enough text from your CV (it may be a scanned/image-only PDF). Export a text-selectable PDF or save your CV as Markdown (.md) and re-run `pnpm setup`.",
+    );
+  }
+}
+
 async function readCandidateCv(
   dataDir: string,
   baseResume?: string,
@@ -39,7 +82,7 @@ async function readCandidateCv(
         const { text } = await extractText(pdf, { mergePages: true });
         return { text: String(text ?? ""), sha256 };
       } catch {
-        return { text: bytes.toString("utf8"), sha256 };
+        return { text: "", sha256 };
       }
     }
     return { text: bytes.toString("utf8"), sha256 };
@@ -47,8 +90,7 @@ async function readCandidateCv(
   return undefined;
 }
 
-/** Extracts language-agnostic high-signal keywords from CV text. */
-function extractProfileKeywords(cvText: string): string[] {
+function extractProfileKeywords(cvText: string): { keywords: string[]; roleTerms: string[] } {
   const counts = new Map<string, number>();
   const normalized = cvText.normalize("NFKC").toLowerCase();
   for (const match of normalized.matchAll(/[\p{L}\p{N}][\p{L}\p{N}+#.-]{2,}/gu)) {
@@ -56,86 +98,140 @@ function extractProfileKeywords(cvText: string): string[] {
     if (token.length < 3 || /^\d+$/.test(token) || STOP_WORDS.has(token)) continue;
     counts.set(token, (counts.get(token) ?? 0) + 1);
   }
-  return [...counts.entries()]
+  const keywords = [...counts.entries()]
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, 40)
     .map(([token]) => token);
+
+  const headerLines = cvText.split(/\r?\n/).slice(0, 5).join(" ").normalize("NFKC").toLowerCase();
+  const roleTerms = [...new Set(
+    (headerLines.match(/[\p{L}][\p{L}-]{2,}/gu) ?? []).filter((t) => !STOP_WORDS.has(t)),
+  )].slice(0, 12);
+
+  return { keywords, roleTerms };
 }
 
-/** Ensures dataDir/market-profile.md exists and is up to date with the current CV hash. */
+/** Ensures dataDir/market-profile.md exists and is up to date with a valid CV. */
 export async function ensureMarketProfile(
   dataDir: string,
   candidateLocation: string,
   baseResume?: string,
 ): Promise<MarketProfile> {
   const cv = await readCandidateCv(dataDir, baseResume);
+  if (!cv) {
+    throw new Error(`No CV found in ${join(dataDir, "master-resume")}. Run \`pnpm setup\` to import your CV.`);
+  }
+  validateCvText(cv.text);
+
   const profilePath = join(dataDir, "market-profile.md");
   const existing = await readFile(profilePath, "utf8").catch(() => "");
   const existingHash = /^- cv_sha256:\s*([a-f0-9]+)/m.exec(existing)?.[1];
 
-  if (cv && existingHash === cv.sha256) {
+  if (existingHash === cv.sha256) {
     const kwLine = /^- keywords:\s*(.+)$/m.exec(existing)?.[1] ?? "";
+    const roleLine = /^- role_terms:\s*(.+)$/m.exec(existing)?.[1] ?? "";
     const keywords = kwLine.split(",").map((k) => k.trim()).filter(Boolean);
-    return { cvSha256: cv.sha256, keywords, candidateLocation };
+    const roleTerms = roleLine.split(",").map((k) => k.trim()).filter(Boolean);
+    if (keywords.length > 0) return { cvSha256: cv.sha256, keywords, roleTerms, candidateLocation };
   }
 
-  const keywords = cv ? extractProfileKeywords(cv.text) : [];
-  const cvSha256 = cv?.sha256 ?? "none";
+  const { keywords, roleTerms } = extractProfileKeywords(cv.text);
+  if (keywords.length === 0) {
+    throw new Error("Could not extract any profile keywords from your CV. Check that it contains readable text.");
+  }
+
   const markdown = [
     "# Market Profile",
     "",
-    `- cv_sha256: ${cvSha256}`,
+    `- cv_sha256: ${cv.sha256}`,
     `- location: ${candidateLocation || "unspecified"}`,
+    `- role_terms: ${roleTerms.join(", ")}`,
     `- keywords: ${keywords.join(", ")}`,
     "",
   ].join("\n");
   await writeFile(profilePath, markdown, "utf8");
-  return { cvSha256, keywords, candidateLocation };
+  return { cvSha256: cv.sha256, keywords, roleTerms, candidateLocation };
 }
 
-/** Evaluates location compatibility without silently dropping ambiguous locations. */
+function detectKnownRegions(text: string): Set<string> {
+  const normalized = text.normalize("NFKD").replace(/\p{M}/gu, "");
+  const found = new Set<string>();
+  for (const { pattern, canonical } of KNOWN_GEO_REGIONS) {
+    if (pattern.test(normalized)) found.add(canonical);
+  }
+  return found;
+}
+
+/** Evaluates location compatibility; known foreign locations are rejected and ambiguous ones marked REVIEW. */
 export function evaluateLocationFit(
   jobLocation: string | undefined,
   candidateLocation: string,
-): { compatible: boolean; reason: string } {
+): { verdict: "ok" | "review" | "reject"; reason: string } {
   const loc = (jobLocation ?? "").trim();
   const cand = candidateLocation.trim();
-  if (!loc || !cand) return { compatible: true, reason: "location-ambiguous" };
+  if (!loc || !cand) return { verdict: "review", reason: "location-ambiguous" };
 
   const locLower = loc.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
   const candParts = cand.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
     .split(/[,\s/-]+/).filter((p) => p.length >= 3);
-
   if (candParts.some((part) => locLower.includes(part))) {
-    return { compatible: true, reason: `location-match(${loc})` };
+    return { verdict: "ok", reason: `location-match(${loc})` };
   }
+
+  const jobRegions = detectKnownRegions(loc);
+  const candRegions = detectKnownRegions(cand);
+  if (jobRegions.size > 0) {
+    const overlap = [...jobRegions].some((r) => candRegions.has(r));
+    if (overlap) return { verdict: "ok", reason: `location-region-match(${loc})` };
+    return { verdict: "reject", reason: `location-other-country(${loc})` };
+  }
+
   if (/\b(?:remote|remoto|anywhere|worldwide|global)\b/i.test(locLower)) {
-    const restricted = /\b(?:us only|usa only|united states only|uk only|eu only)\b/i.test(locLower);
-    if (restricted) return { compatible: false, reason: `location-restricted(${loc})` };
-    return { compatible: true, reason: `location-remote(${loc})` };
+    return { verdict: "ok", reason: `location-remote(${loc})` };
   }
   if (/\b(?:on-?site|in-?office|presencial|hybrid|hibrido)\b/i.test(locLower)) {
-    return { compatible: false, reason: `location-mismatch(${loc})` };
+    return { verdict: "reject", reason: `location-mismatch(${loc})` };
   }
-  return { compatible: true, reason: `location-ambiguous(${loc})` };
+  return { verdict: "review", reason: `location-ambiguous(${loc})` };
 }
 
-/** Cheap, non-AI pre-filter scoring a discovered job against the candidate's CV profile and location. */
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesWholeWord(haystack: string, term: string): boolean {
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(term)}(?![\\p{L}\\p{N}])`, "u").test(haystack);
+}
+
+/** Cheap, non-AI pre-filter using whole-word matching, title weighting, and location rules. */
 export function prefilterJob(
   job: DiscoveredJob,
   profile: MarketProfile,
-): { keep: boolean; reason: string } {
+): FilterVerdict {
   const loc = evaluateLocationFit(job.location, profile.candidateLocation);
-  if (!loc.compatible) return { keep: false, reason: loc.reason };
+  if (loc.verdict === "reject") return { status: "REJECTED", score: 0, reason: loc.reason };
 
-  if (profile.keywords.length === 0) {
-    return { keep: true, reason: `no-cv-keywords; ${loc.reason}` };
+  const titleText = job.role.normalize("NFKC").toLowerCase();
+  const descText = job.description.normalize("NFKC").toLowerCase();
+  let score = 0;
+  const matched: string[] = [];
+
+  for (const kw of profile.keywords) {
+    if (matchesWholeWord(titleText, kw)) {
+      score += 3;
+      matched.push(kw);
+    } else if (matchesWholeWord(descText, kw)) {
+      score += 1;
+      matched.push(kw);
+    }
+  }
+  for (const roleTerm of profile.roleTerms) {
+    if (matchesWholeWord(titleText, roleTerm)) score += 2;
   }
 
-  const haystack = `${job.role} ${job.description}`.normalize("NFKC").toLowerCase();
-  const matched = profile.keywords.filter((kw) => haystack.includes(kw));
-  if (matched.length === 0) {
-    return { keep: false, reason: `no-profile-keyword-match; ${loc.reason}` };
+  if (score < 2) {
+    return { status: "REJECTED", score, reason: `low-score(${score}); ${loc.reason}` };
   }
-  return { keep: true, reason: `matched(${matched.slice(0, 3).join(",")}); ${loc.reason}` };
+  const status = loc.verdict === "review" ? "REVIEW" : "NEW";
+  return { status, score, reason: `score=${score}(${matched.slice(0, 3).join(",")}); ${loc.reason}` };
 }

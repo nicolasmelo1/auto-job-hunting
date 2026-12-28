@@ -31,8 +31,6 @@ export async function importBaseResume(dataDir: string, sourcePath: string): Pro
 
 export const DISCOVERY_SOURCES = [
   { id: "ats-public-api", desc: "Free — reads Greenhouse, Lever, Ashby & Workable boards directly (and auto-detects them on custom career pages)" },
-  { id: "camofox", desc: "Local browser fallback for custom career pages (requires local Camofox server on 127.0.0.1:9377)" },
-  { id: "firecrawl", desc: "Scrapes custom career pages via Firecrawl API (requires FIRECRAWL_API_KEY)" },
 ] as const;
 
 /** Parses comma-separated numbers (e.g. "1,2") or source IDs into validated discovery source IDs. */
@@ -72,52 +70,70 @@ export async function addCompaniesToCareerBank(dataDir: string, urlsInput: strin
   return entries.length;
 }
 
+const GENERIC_SUBDOMAINS = new Set(["www", "careers", "jobs", "about", "apply", "boards", "job-boards", "work", "join", "pt", "se", "en", "us", "eu", "uk", "de", "fr", "es", "br"]);
+
 function inferCompanyName(url: string): string {
   const parsed = new URL(url);
   const parts = parsed.pathname.split("/").filter(Boolean);
-  if (/(greenhouse\.io|lever\.co|ashbyhq\.com)$/i.test(parsed.hostname) && parts[0]) {
+  if (/(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com)$/i.test(parsed.hostname) && parts[0]) {
     return parts[0];
   }
-  return parsed.hostname.replace(/^(www|careers|jobs)\./i, "").split(".")[0] ?? parsed.hostname;
+  const labels = parsed.hostname.toLowerCase().split(".").filter(Boolean);
+  const meaningful = labels.slice(0, -1).filter((label) => !GENERIC_SUBDOMAINS.has(label));
+  return meaningful.at(-1) ?? labels[0] ?? parsed.hostname;
 }
 
-/** Replaces an existing managed or legacy 'career:' workflow block, always wrapping with markers. */
-export function upsertAmyConfig(existing: string, snippet: string): string {
-  const marker = "# --- auto-job-hunting (managed by pnpm setup) ---";
-  const endMarker = "# --- end auto-job-hunting ---";
-  const wrapped = `${marker}\n${snippet.trimEnd()}\n${endMarker}\n`;
-  if (!existing.trim()) return wrapped;
-
-  const startIdx = existing.indexOf(marker);
-  const endIdx = existing.indexOf(endMarker);
-  if (startIdx >= 0 && endIdx > startIdx) {
-    return existing.slice(0, startIdx) + wrapped + existing.slice(endIdx + endMarker.length).replace(/^\r?\n/, "");
+function splitTopLevelSections(yaml: string): { key: string; lines: string[] }[] {
+  const sections: { key: string; lines: string[] }[] = [];
+  for (const line of yaml.replace(/\r\n?/g, "\n").split("\n")) {
+    const rootMatch = /^([a-zA-Z0-9_-]+):/.exec(line);
+    if (rootMatch) {
+      sections.push({ key: rootMatch[1], lines: [line] });
+    } else if (sections.length > 0) {
+      sections[sections.length - 1].lines.push(line);
+    } else if (line.trim()) {
+      sections.push({ key: "", lines: [line] });
+    }
   }
-
-  const cleaned = stripUnmarkedCareerBlock(existing);
-  return cleaned ? `${cleaned}\n\n${wrapped}` : wrapped;
+  return sections;
 }
 
-function stripUnmarkedCareerBlock(existing: string): string {
-  const lines = existing.replace(/\r\n?/g, "\n").split("\n");
-  const out: string[] = [];
+function replaceSubEntry(sectionLines: string[], subKeyPrefix: string, replacementLines: string[]): string[] {
+  const header = sectionLines[0];
+  const kept: string[] = [header];
   let skipping = false;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
-    if (!skipping && line === "workflows:" && lines[i + 1]?.startsWith("  career:")) {
-      skipping = true;
-      continue;
+  for (const line of sectionLines.slice(1)) {
+    const isSubKey = /^ {2}[^\s#]/.test(line);
+    if (isSubKey) {
+      skipping = line.startsWith(subKeyPrefix);
     }
-    if (!skipping && line === "plugins:" && lines[i + 1]?.includes("@amykit/plugin-telegram")) {
-      skipping = true;
-      continue;
-    }
-    if (skipping && line.length > 0 && !/^\s/.test(line)) {
-      skipping = false;
-    }
-    if (!skipping) out.push(line);
+    if (!skipping) kept.push(line);
   }
-  return out.join("\n").trimEnd();
+  while (kept.length > 1 && kept.at(-1)?.trim() === "") kept.pop();
+  return [...kept, ...replacementLines];
+}
+
+/** Merges the career workflow (and optional telegram plugin) into config.yaml without duplicating root keys. */
+export function upsertAmyConfig(existing: string, snippet: string): string {
+  const cleaned = existing
+    .replace(/# --- auto-job-hunting \(managed by pnpm setup\) ---\r?\n?/g, "")
+    .replace(/# --- end auto-job-hunting ---\r?\n?/g, "")
+    .trim();
+
+  const existingSections = cleaned ? splitTopLevelSections(cleaned) : [];
+  const snippetSections = splitTopLevelSections(snippet.trim());
+
+  for (const incoming of snippetSections) {
+    const subKey = incoming.lines[1]?.match(/^( {2}[^:]+:)/)?.[1];
+    const target = existingSections.find((s) => s.key === incoming.key);
+    if (!target) {
+      existingSections.push(incoming);
+    } else if (subKey) {
+      target.lines = replaceSubEntry(target.lines, subKey, incoming.lines.slice(1));
+    }
+  }
+
+  return existingSections.map((s) => s.lines.join("\n").trimEnd()).join("\n\n") + "\n";
 }
 
 export function defaultDataDir(): string {
