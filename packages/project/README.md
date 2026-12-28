@@ -12,25 +12,28 @@ The ATS and factual review use the same one-page PDF. `proof.json` records the e
 
 ## Run the workflow
 
-Use Amy 0.9.0, install dependencies with `pnpm install`, and configure `ATS_API_KEY` as described in the [repository README](../../README.md). Give the Amy agent access to the official posting and the working directory.
+Use Amy 0.12.0+, install dependencies with `pnpm install`, and run `pnpm setup` to generate the `career` profile in `~/.amy/config.yaml`. `ATS_API_KEY` is optional: when set, ATS scoring calls the HTTP model directly; when omitted, it falls back to the mounted AI agent harness. Give the Amy agent access to the official posting and the working directory.
 
-Add the profile under `workflows` in `~/.amy/config.yaml`. List research IDs from the CSV or existing application slugs in `applications`. Amy reuses the application folder associated with an ID or creates the folder and README from the CSV row. The optional `baseResume` setting defaults to `base-resume-current.md`. Until the first profile update, Amy can seed it from the historical v1.1 resume.
+When `applications` is empty, `discover()` automatically reads `<dataDir>/career-bank.yaml`, builds/refreshes `<dataDir>/market-profile.md` from your CV, filters jobs cheaply by profile keywords and location, records `status` and `reason` in `<dataDir>/market_research.csv`, and selects up to `maxJobsPerRun` (default `5`) new jobs round-robin across companies. Set `discoverOnly: true` to only discover and record jobs without generating resumes.
 
 ```yaml
 workflows:
   career:
-    workflow: /path/to/career-engineering/packages/project/src/index.ts
+    workflow: /path/to/auto-job-hunting/packages/project/src/index.ts
     settings:
-      repository: /path/to/career-engineering
-      candidateLocation: São Paulo, Brasil
-      baseResume: career-search/master-resume/base-resume-current.md
-      applications:
-        - MR-001
+      repository: /path/to/auto-job-hunting
+      dataDir: /path/to/.career
+      candidateLocation: Your City, Country
+      baseResume: master-resume/base-resume-current.md
+      discoverySources: ["ats-public-api"]
+      maxJobsPerRun: 5
+      discoverOnly: false
+      applications: []
       policy:
         maxRevisions: 2
 ```
 
-If the profile explicitly declares `plugins`, include the workflow path along with the queue, store, serial engine, notifier, and agent mounted on the `agent` port. Run `amy --workflow career tick` to advance one step and `amy --workflow career status` to check the current stage.
+When declaring `plugins` explicitly (as `pnpm setup` does), mount the full stack in order: `@amykit/plugin-file-queue`, `@amykit/plugin-file-store`, optional `@amykit/plugin-telegram`, the workflow path, `camofox-plugin`, the chosen agent plugin, `@amykit/plugin-agent-relay`, `@amykit/plugin-notify-fanout`, and `@amykit/plugin-serial-engine`. Run `amy --workflow career tick` to advance one step and `amy --workflow career status` to check the current stage.
 
 ## Camofox fallback
 

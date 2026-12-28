@@ -53,7 +53,7 @@ function validateListing({ company, title, url, id }: Listing): void {
   if (!company || !title || !official) throw new Error(`Preencha empresa, cargo e URL oficial para ${id} no CSV.`);
 }
 
-function parseCsv(source: string): string[][] {
+export function parseCsv(source: string): string[][] {
   const rows: string[][] = [];
   const csv = source.replace(/^\uFEFF/, "").replace(/\r?\n$/, "") + "\n";
   let row: string[] = [];

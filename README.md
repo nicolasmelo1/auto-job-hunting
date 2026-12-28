@@ -1,12 +1,12 @@
 # auto-job-hunting
 
-Automated job hunting that finds matching roles, tailors a 1-page PDF resume for each job, and prepares your applications — **nothing is ever submitted without your approval**.
+Automated job hunting that discovers matching roles from your target companies, filters them against your CV and location, tailors a 1-page PDF resume for each job, and prepares your applications — **nothing is ever submitted without your approval**.
 
-All personal files live in `~/.career` (outside git), so your resume and history never leak.
+All personal files live in your `dataDir` (default `~/.career`, outside git), so your resume and history never leak. Works for any profession, country, and language on Windows, macOS, and Linux.
 
 ---
 
-## 1. Install (1 command)
+## 1. Install & setup (1 command)
 
 **macOS / Linux:**
 ```sh
@@ -18,32 +18,48 @@ curl -fsSL https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/
 irm https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/install.ps1 | iex
 ```
 
-The installer sets everything up, installs the required Amy plugins (including your chosen AI agent and optional Telegram plugin), validates the profile with `amy --workflow career doctor`, and copies your CV into `~/.career/master-resume/`.
+The installer runs `pnpm setup`, which:
+- Copies your CV (PDF or Markdown/text, any language) into `<dataDir>/master-resume/`.
+- Writes the `career` profile into `~/.amy/config.yaml` with the full Amy plugin stack (`file-queue`, `file-store`, optional `telegram`, `workflow`, `camofox`, your chosen agent, `agent-relay`, `notify-fanout`, `serial-engine`).
+- Installs the required Amy plugins into `~/.amy/plugins` matching your Amy CLI version.
+- Validates the profile with `amy --workflow career doctor`.
 
 ---
 
-## 2. Run & discover jobs automatically
+## 2. Supported discovery sources & requirements
 
-Add target company URLs during setup (or anytime in `~/.career/career-bank.yaml`) and run:
+| Source | What it reads | Requirements |
+| :--- | :--- | :--- |
+| `ats-public-api` | Greenhouse, Lever, Ashby, Workable boards — and custom career pages that embed/link to them | Free, no API key |
+| `camofox` | Custom career pages without a public ATS | Local Camofox server on `127.0.0.1:9377` |
+| `firecrawl` | Custom career pages via Firecrawl | `FIRECRAWL_API_KEY` in `~/.amy/.env` |
+
+Sites that cannot be read are logged with the exact reason instead of failing silently.
+
+---
+
+## 3. Run & control AI usage
+
+Add target company URLs during setup (or anytime in `<dataDir>/career-bank.yaml`) and run:
 
 ```sh
 amy --workflow career run
 ```
 
-When `applications` is empty in `~/.amy/config.yaml`, Amy automatically discovers open roles from your public ATS boards (Greenhouse, Lever, Ashby) up to `maxJobsPerRun` (default `5`), records them in `~/.career/market_research.csv`, checks if each job is still open, tailors your resume, and renders a **1-page PDF** at `~/.career/applications/<job>/resume.pdf`.
-
-You can also run [`market-mapping`](skills/market-mapping/SKILL.md) and [`job-discovery`](skills/job-discovery/SKILL.md) for deeper research, or pin specific IDs (e.g., `MR-001`) under `applications` in `~/.amy/config.yaml`.
+- **Automatic discovery & cheap pre-filtering:** When `applications` is empty, Amy builds `<dataDir>/market-profile.md` from your CV (regenerating automatically whenever your CV changes), collects jobs round-robin across companies, deduplicates by canonical URL and content hash, applies a non-AI keyword & location pre-filter (never silently dropping ambiguous locations), records selection/rejection reasons in `<dataDir>/market_research.csv`, and selects up to `maxJobsPerRun` (default `5`) jobs per run.
+- **Discover-only mode:** Set `discoverOnly: true` under `workflows.career.settings` in `~/.amy/config.yaml` to discover and list jobs in `market_research.csv` without generating resumes.
+- **`ATS_API_KEY` (optional):** If set in `.env` or your environment, ATS scoring uses the HTTP model directly; if omitted, Amy falls back to your configured AI agent harness.
+- **Telegram (optional):** If enabled during setup, enable **Topics / Threaded Mode** for your bot in `@BotFather`, open a private chat with the bot, and send `/start` before running `amy --workflow career doctor`.
 
 ---
 
-## 3. Check progress & approve
+## 4. Check progress & record manual submission
 
-Check progress anytime:
 ```sh
 amy --workflow career status
 ```
 
-Once you review the PDF and submit it manually on the company's site, mark it as submitted:
+Once you review `<dataDir>/applications/<job>/resume.pdf` and submit it manually on the company's site:
 ```sh
 pnpm career:submitted <job>
 ```

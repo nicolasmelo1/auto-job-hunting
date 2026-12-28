@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
@@ -7,7 +8,9 @@ const root = new URL("../../", import.meta.url);
 
 test("install.sh has valid POSIX syntax, auto-installs Node/pnpm/amy/sf, and works without git", () => {
   const path = new URL("install.sh", root);
-  execFileSync("sh", ["-n", path.pathname]);
+  if (process.platform !== "win32") {
+    execFileSync("sh", ["-n", fileURLToPath(path)]);
+  }
   const script = readFileSync(path, "utf8");
   assert.doesNotMatch(script, /need_cmd\s+git/);
   assert.match(script, /archive\/refs\/heads\/main\.tar\.gz/);

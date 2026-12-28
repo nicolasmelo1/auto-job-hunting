@@ -5,9 +5,9 @@
     "packages/ats/package.json": "88340320d65639c1ec450832d2ee36c2170871026a7b1162808b98386c82ed1b",
     "packages/config/package.json": "4c3bca753ac86c96659d814a5c6ddcef1c7fbc3ce864896bb56bc91cbeeeb873",
     "packages/factory/package.json": "01035117c59af783a509186c3253dcc65bb427634bad5418732ef0570863b61d",
-    "packages/project/package.json": "c616aef3b0875e7fbe50d773d2dce3a0a0fa2201fc4c3176936176a02f221c55",
-    "plugins/camofox-plugin/package.json": "b159e282fb9a05e01acc14ee55fbed3f0f11b1a441efb32635a36482749caf93",
-    "pnpm-lock.yaml": "5acc99d573062713d2ab0a545c1d818de6ad205e53d91596916025b68dedf340",
-    "pnpm-workspace.yaml": "e1cb6cd4291c9d65d639f87ca329c010fc52c61c3dda6fe99837099dcbb1ff61"
+    "packages/project/package.json": "a35bf791cc0e9fcfa333c482473208e6dd41ca98b709756c4c132382c94fdec4",
+    "plugins/camofox-plugin/package.json": "1abff032d4cc70bd8abeae5688249b9bdbbe457833a580e357b6c21050cb2314",
+    "pnpm-lock.yaml": "1fe9b409b8fcf447a1ff821a58335ef13d314447db0871bbf2409793831da048",
+    "pnpm-workspace.yaml": "b4da6ec2e2ae34ea6103ebdecc416f3bcc375265850b3626ae24429279d088dd"
   }
 }
