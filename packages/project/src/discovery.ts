@@ -89,27 +89,31 @@ export type CareerBankEntry = {
 export function parseCareerBank(yaml: string): CareerBankEntry[] {
   const entries: CareerBankEntry[] = [];
   let current: Partial<CareerBankEntry> | undefined;
+  const flush = () => {
+    if (current?.name && current.careersUrl) {
+      entries.push({ name: current.name, careersUrl: current.careersUrl, connector: current.connector ?? "ats-public-api" });
+    }
+  };
   for (const rawLine of yaml.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line.startsWith("#") || line === "companies:") continue;
     const itemMatch = /^-\s+name:\s*(.+)$/.exec(line);
     if (itemMatch) {
-      if (current?.name && current.careersUrl) {
-        entries.push({ name: current.name, careersUrl: current.careersUrl, connector: current.connector ?? "ats-public-api" });
-      }
+      flush();
       current = { name: unquoteYaml(itemMatch[1]) };
       continue;
     }
-    if (!current) continue;
-    const urlMatch = /^careersUrl:\s*(.+)$/.exec(line);
-    if (urlMatch) { current.careersUrl = unquoteYaml(urlMatch[1]); continue; }
-    const connMatch = /^connector:\s*(.+)$/.exec(line);
-    if (connMatch) current.connector = unquoteYaml(connMatch[1]);
+    if (current) applyCareerBankField(current, line);
   }
-  if (current?.name && current.careersUrl) {
-    entries.push({ name: current.name, careersUrl: current.careersUrl, connector: current.connector ?? "ats-public-api" });
-  }
+  flush();
   return entries;
+}
+
+function applyCareerBankField(entry: Partial<CareerBankEntry>, line: string): void {
+  const urlMatch = /^careersUrl:\s*(.+)$/.exec(line);
+  if (urlMatch) { entry.careersUrl = unquoteYaml(urlMatch[1]); return; }
+  const connMatch = /^connector:\s*(.+)$/.exec(line);
+  if (connMatch) entry.connector = unquoteYaml(connMatch[1]);
 }
 
 function unquoteYaml(value: string): string {
@@ -131,62 +135,60 @@ async function fetchPublicAtsJobs(
   const slug = parsed.pathname.split("/").filter(Boolean)[0];
   if (!slug || slug === "example") return [];
 
-  if (/(?:^|\.)greenhouse\.io$/.test(host)) {
-    const res = await fetchImpl(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}/jobs`);
-    if (!res.ok) return [];
-    const data = (await res.json()) as { jobs?: { title?: string; absolute_url?: string; content?: string }[] };
-    return (data.jobs ?? [])
-      .filter((j): j is { title: string; absolute_url: string; content?: string } => Boolean(j.title && j.absolute_url))
-      .map((j) => ({ company: entry.name, role: j.title, url: j.absolute_url, description: j.content ?? j.title }));
-  }
-
-  if (/(?:^|\.)lever\.co$/.test(host)) {
-    const res = await fetchImpl(`https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`);
-    if (!res.ok) return [];
-    const data = (await res.json()) as { text?: string; hostedUrl?: string; descriptionPlain?: string }[];
-    return (Array.isArray(data) ? data : [])
-      .filter((j): j is { text: string; hostedUrl: string; descriptionPlain?: string } => Boolean(j.text && j.hostedUrl))
-      .map((j) => ({ company: entry.name, role: j.text, url: j.hostedUrl, description: j.descriptionPlain ?? j.text }));
-  }
-
-  if (/(?:^|\.)ashbyhq\.com$/.test(host)) {
-    const res = await fetchImpl(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`);
-    if (!res.ok) return [];
-    const data = (await res.json()) as { jobs?: { title?: string; jobUrl?: string; descriptionPlain?: string }[] };
-    return (data.jobs ?? [])
-      .filter((j): j is { title: string; jobUrl: string; descriptionPlain?: string } => Boolean(j.title && j.jobUrl))
-      .map((j) => ({ company: entry.name, role: j.title, url: j.jobUrl, description: j.descriptionPlain ?? j.title }));
-  }
-
+  if (/(?:^|\.)greenhouse\.io$/.test(host)) return fetchGreenhouseJobs(entry.name, slug, fetchImpl);
+  if (/(?:^|\.)lever\.co$/.test(host)) return fetchLeverJobs(entry.name, slug, fetchImpl);
+  if (/(?:^|\.)ashbyhq\.com$/.test(host)) return fetchAshbyJobs(entry.name, slug, fetchImpl);
   return [];
 }
 
-/** Discovers jobs from career-bank.yaml (public ATS boards), appends to market_research.csv, and returns up to `limit` NEW research IDs. */
-export async function discoverJobsFromCareerBank(
+async function fetchGreenhouseJobs(company: string, slug: string, fetchImpl: typeof fetch): Promise<DiscoveredJob[]> {
+  const res = await fetchImpl(`https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(slug)}/jobs`);
+  if (!res.ok) return [];
+  const data = (await res.json()) as { jobs?: { title?: string; absolute_url?: string; content?: string }[] };
+  return (data.jobs ?? [])
+    .filter((j): j is { title: string; absolute_url: string; content?: string } => Boolean(j.title && j.absolute_url))
+    .map((j) => ({ company, role: j.title, url: j.absolute_url, description: j.content ?? j.title }));
+}
+
+async function fetchLeverJobs(company: string, slug: string, fetchImpl: typeof fetch): Promise<DiscoveredJob[]> {
+  const res = await fetchImpl(`https://api.lever.co/v0/postings/${encodeURIComponent(slug)}?mode=json`);
+  if (!res.ok) return [];
+  const data = (await res.json()) as { text?: string; hostedUrl?: string; descriptionPlain?: string }[];
+  return (Array.isArray(data) ? data : [])
+    .filter((j): j is { text: string; hostedUrl: string; descriptionPlain?: string } => Boolean(j.text && j.hostedUrl))
+    .map((j) => ({ company, role: j.text, url: j.hostedUrl, description: j.descriptionPlain ?? j.text }));
+}
+
+async function fetchAshbyJobs(company: string, slug: string, fetchImpl: typeof fetch): Promise<DiscoveredJob[]> {
+  const res = await fetchImpl(`https://api.ashbyhq.com/posting-api/job-board/${encodeURIComponent(slug)}`);
+  if (!res.ok) return [];
+  const data = (await res.json()) as { jobs?: { title?: string; jobUrl?: string; descriptionPlain?: string }[] };
+  return (data.jobs ?? [])
+    .filter((j): j is { title: string; jobUrl: string; descriptionPlain?: string } => Boolean(j.title && j.jobUrl))
+    .map((j) => ({ company, role: j.title, url: j.jobUrl, description: j.descriptionPlain ?? j.title }));
+}
+
+async function collectPublicAtsJobs(
   dataDir: string,
-  options: { sources?: readonly string[]; limit?: number; fetchImpl?: typeof fetch } = {},
-): Promise<string[]> {
-  const limit = Math.max(0, options.limit ?? 5);
-  if (limit === 0) return [];
-  const sources = options.sources ?? ["ats-public-api"];
+  limit: number,
+  fetchImpl?: typeof fetch,
+): Promise<DiscoveredJob[]> {
   const bankYaml = await readFile(join(dataDir, "career-bank.yaml"), "utf8").catch(() => "");
-  if (bankYaml && sources.includes("ats-public-api")) {
-    const companies = parseCareerBank(bankYaml);
-    const collected: DiscoveredJob[] = [];
-    for (const company of companies) {
-      if (collected.length >= limit) break;
-      try {
-        const jobs = await fetchPublicAtsJobs(company, options.fetchImpl);
-        collected.push(...jobs.slice(0, limit - collected.length));
-      } catch {
-        // Skip unreachable boards so one failing host never blocks discovery.
-      }
-    }
-    if (collected.length > 0) {
-      await appendDiscoveredJobs(dataDir, collected);
+  if (!bankYaml) return [];
+  const collected: DiscoveredJob[] = [];
+  for (const company of parseCareerBank(bankYaml)) {
+    if (collected.length >= limit) break;
+    try {
+      const jobs = await fetchPublicAtsJobs(company, fetchImpl);
+      collected.push(...jobs.slice(0, limit - collected.length));
+    } catch {
+      // Skip unreachable boards so one failing host never blocks discovery.
     }
   }
+  return collected;
+}
 
+async function readNewResearchIds(dataDir: string, limit: number): Promise<string[]> {
   const csv = await readFile(join(dataDir, "market_research.csv"), "utf8").catch(() => "");
   if (!csv.trim()) return [];
   const lines = csv.trimEnd().split(/\r?\n/);
@@ -201,11 +203,24 @@ export async function discoverJobsFromCareerBank(
     const cols = line.split(",");
     const id = cols[idIdx]?.trim() ?? "";
     const status = statusIdx >= 0 ? (cols[statusIdx]?.trim().toUpperCase() ?? "") : "";
-    if (/^MR-\d+$/.test(id) && (!status || status === "NEW")) {
-      ids.push(id);
-    }
+    if (/^MR-\d+$/.test(id) && (!status || status === "NEW")) ids.push(id);
   }
   return ids;
+}
+
+/** Discovers jobs from career-bank.yaml (public ATS boards), appends to market_research.csv, and returns up to `limit` NEW research IDs. */
+export async function discoverJobsFromCareerBank(
+  dataDir: string,
+  options: { sources?: readonly string[]; limit?: number; fetchImpl?: typeof fetch } = {},
+): Promise<string[]> {
+  const limit = Math.max(0, options.limit ?? 5);
+  if (limit === 0) return [];
+  const sources = options.sources ?? ["ats-public-api"];
+  if (sources.includes("ats-public-api")) {
+    const collected = await collectPublicAtsJobs(dataDir, limit, options.fetchImpl);
+    if (collected.length > 0) await appendDiscoveredJobs(dataDir, collected);
+  }
+  return readNewResearchIds(dataDir, limit);
 }
 
 function csvCell(value: string): string {

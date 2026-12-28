@@ -308,6 +308,35 @@ async function promptTelegramConfig(rl: ReturnType<typeof createInterface>) {
   return { useTelegram: true, telegramOperatorId, telegramBotToken };
 }
 
+async function finalizeAmyPluginsAndDoctor(
+  amyDir: string,
+  answers: Pick<SetupAnswers, "agent" | "useTelegram">,
+): Promise<void> {
+  const externalPlugins = requiredExternalPlugins(answers);
+  console.log(`\nEnsuring Amy plugins are installed: ${externalPlugins.join(", ")}`);
+  const pluginResult = await installAmyPlugins(amyDir, externalPlugins);
+  if (pluginResult.installed.length > 0) {
+    console.log(`Installed Amy plugins: ${pluginResult.installed.join(", ")}`);
+  }
+  if (pluginResult.skipped.length > 0) {
+    console.log(`Already installed: ${pluginResult.skipped.join(", ")}`);
+  }
+  if (pluginResult.error) {
+    console.warn(`\nWarning: failed to install Amy plugins automatically (${pluginResult.error}).`);
+    console.warn(`Install them manually with: npm install --prefix ${join(amyDir, "plugins")} ${externalPlugins.join(" ")}`);
+  }
+
+  try {
+    console.log("\nValidating profile with `amy --workflow career doctor`...");
+    execFileSync("amy", ["--workflow", "career", "doctor"], {
+      stdio: "inherit",
+      shell: platform() === "win32",
+    });
+  } catch {
+    console.warn("Note: `amy --workflow career doctor` reported issues above. Fix them before running `amy --workflow career run`.");
+  }
+}
+
 async function runInteractive(): Promise<void> {
   console.log("=== auto-job-hunting setup ===\n");
   console.log("Press Enter to accept the default value in [brackets].");
@@ -373,29 +402,7 @@ async function runInteractive(): Promise<void> {
     await writeFile(amyConfigPath, upsertAmyConfig(existing, snippet), "utf8");
     console.log(`\nSaved 'career' profile in ${amyConfigPath}`);
 
-    const externalPlugins = requiredExternalPlugins({ agent, useTelegram });
-    console.log(`\nEnsuring Amy plugins are installed: ${externalPlugins.join(", ")}`);
-    const pluginResult = await installAmyPlugins(amyDir, externalPlugins);
-    if (pluginResult.installed.length > 0) {
-      console.log(`Installed Amy plugins: ${pluginResult.installed.join(", ")}`);
-    }
-    if (pluginResult.skipped.length > 0) {
-      console.log(`Already installed: ${pluginResult.skipped.join(", ")}`);
-    }
-    if (pluginResult.error) {
-      console.warn(`\nWarning: failed to install Amy plugins automatically (${pluginResult.error}).`);
-      console.warn(`Install them manually with: npm install --prefix ${join(amyDir, "plugins")} ${externalPlugins.join(" ")}`);
-    }
-
-    try {
-      console.log("\nValidating profile with `amy --workflow career doctor`...");
-      execFileSync("amy", ["--workflow", "career", "doctor"], {
-        stdio: "inherit",
-        shell: platform() === "win32",
-      });
-    } catch {
-      console.warn("Note: `amy --workflow career doctor` reported issues above. Fix them before running `amy --workflow career run`.");
-    }
+    await finalizeAmyPluginsAndDoctor(amyDir, { agent, useTelegram });
 
     console.log(`\nDone! Your personal files live in ${dataDir} (outside git).`);
     if (addedCompanies > 0) {
