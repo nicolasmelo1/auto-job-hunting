@@ -91,7 +91,7 @@ Preserve o PDF, Markdown, brief e relatórios do ATS. Use REVISE para correçõe
     files: ["application-review.md"],
     response: ["OK"],
     prompt: `Pesquise a empresa e consulte o formulário oficial da vaga, sem preencher nem enviar o formulário.
-Registre em application-review.md as fontes, achados, perguntas de triagem e rascunhos de respostas
+Registre em application-review.md as fontes, achados, perguntas de triagem, rascunhos de respostas e, quando o formulário pedir, um rascunho de cover letter pronto para uso,
 baseados em evidências e consistentes com o PDF e com as respostas de triagem já verificadas.
 Indique se alguma pergunta não pôde ser verificada e quaisquer decisões pendentes.
 Registre o SHA-256 fornecido para o PDF associado. Preserve o PDF, Markdown e a prova.`,
