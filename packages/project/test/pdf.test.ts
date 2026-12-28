@@ -1,5 +1,6 @@
 import { extractText, getDocumentProxy } from "unpdf";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { readAmyResumeDefaults, resolveRenderOptions } from "../src/render-pdf.ts";
 import { renderMarkdownToPdf, reorderMarkdownSections } from "../src/pdf.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -98,4 +99,39 @@ test("renderMarkdownToPdf enforces maxPages, supports extended WinAnsi (Œ, Š, 
   const multiDoc = await getDocumentProxy(new Uint8Array(multiPage));
   const { totalPages } = await extractText(multiDoc, { mergePages: true });
   assert.ok(totalPages >= 2 && totalPages <= 3);
+});
+
+test("readAmyResumeDefaults parses inline comments, multiline lists, AMY_HOME, and rejects invalid CLI flags", async () => {
+  const customAmyHome = await mkdtemp(join(tmpdir(), "career-amy-home-"));
+  try {
+    await writeFile(
+      join(customAmyHome, "config.yaml"),
+      [
+        "workflows:",
+        "  other-profile:",
+        "    settings:",
+        "      resumeTemplate: compact",
+        "      maxPages: 9",
+        "  career:",
+        "    settings:",
+        "      resumeTemplate: modern # visual",
+        "      maxPages: 3 # limite",
+        "      resumeSections:",
+        "        - Experience # principais",
+        "        - Skills",
+        "        - Education",
+      ].join("\n") + "\n",
+    );
+
+    const defaults = await readAmyResumeDefaults(customAmyHome);
+    assert.equal(defaults.template, "modern");
+    assert.equal(defaults.maxPages, 3);
+    assert.deepEqual(defaults.sectionOrder, ["Experience", "Skills", "Education"]);
+
+    assert.throws(() => resolveRenderOptions(["--template", "fancy"], defaults), /Invalid --template/);
+    assert.throws(() => resolveRenderOptions(["--max-pages", "0"], defaults), /Invalid --max-pages/);
+    assert.throws(() => resolveRenderOptions(["--max-pages", "abc"], defaults), /Invalid --max-pages/);
+  } finally {
+    await rm(customAmyHome, { recursive: true, force: true });
+  }
 });

@@ -635,8 +635,12 @@ async function ask(scope: Scope, work: Work, step: Step, note = "", allowed?: re
   const responses = allowed ?? task.response;
   const directory = work.observation.directory;
   const prompt = renderStepPrompt(step, resolveDataDir(scope.config));
+  const sectionsFlag = scope.config.resumeSections.length > 0
+    ? ` --sections ${JSON.stringify(scope.config.resumeSections.join(","))}`
+    : "";
+  const renderCmd = `pnpm resume:pdf resume.md resume.pdf --template ${scope.config.resumeTemplate}${sectionsFlag} --max-pages ${scope.config.maxPages}`;
   const pdfNote = step === "tailor" || step === "proof"
-    ? `Configuração do PDF: template=${scope.config.resumeTemplate}, maxPages=${scope.config.maxPages}${scope.config.resumeSections.length > 0 ? `, ordem das seções=${scope.config.resumeSections.join(", ")}` : ""}.`
+    ? `Configuração do PDF: template=${scope.config.resumeTemplate}, maxPages=${scope.config.maxPages}. Renderize com: ${renderCmd}`
     : "";
   const fullNote = [note, pdfNote].filter(Boolean).join("\n");
   const workCwd = scope.config.dataDir?.trim() ? resolveDataDir(scope.config) : scope.config.repository;
