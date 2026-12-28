@@ -18,27 +18,25 @@ curl -fsSL https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/
 irm https://raw.githubusercontent.com/nicolasmelo1/auto-job-hunting/main/install.ps1 | iex
 ```
 
-The installer sets everything up and asks a few quick questions — including the **path to your CV (PDF or text)**, which you can drag & drop into the terminal, and it copies it automatically into `~/.career/master-resume/`.
+The installer sets everything up, installs the required Amy plugins (including your chosen AI agent and optional Telegram plugin), validates the profile with `amy --workflow career doctor`, and copies your CV into `~/.career/master-resume/`.
 
 ---
 
-## 2. Find & view jobs
+## 2. Run & discover jobs automatically
 
-- Add target companies to `~/.career/career-bank.yaml`.
-- Run [`market-mapping`](skills/market-mapping/SKILL.md) and [`job-discovery`](skills/job-discovery/SKILL.md) to find matching roles.
-- Discovered jobs appear in `~/.career/market_research.csv`, each with an ID (e.g., `MR-001`).
-
----
-
-## 3. Generate resumes & approve
-
-Add the job IDs you want to prepare in `~/.amy/config.yaml` and run:
+Add target company URLs during setup (or anytime in `~/.career/career-bank.yaml`) and run:
 
 ```sh
 amy --workflow career run
 ```
 
-It checks if the job is still open, tailors your resume, and renders a **1-page PDF** at `~/.career/applications/<job>/resume.pdf`.
+When `applications` is empty in `~/.amy/config.yaml`, Amy automatically discovers open roles from your public ATS boards (Greenhouse, Lever, Ashby) up to `maxJobsPerRun` (default `5`), records them in `~/.career/market_research.csv`, checks if each job is still open, tailors your resume, and renders a **1-page PDF** at `~/.career/applications/<job>/resume.pdf`.
+
+You can also run [`market-mapping`](skills/market-mapping/SKILL.md) and [`job-discovery`](skills/job-discovery/SKILL.md) for deeper research, or pin specific IDs (e.g., `MR-001`) under `applications` in `~/.amy/config.yaml`.
+
+---
+
+## 3. Check progress & approve
 
 Check progress anytime:
 ```sh

@@ -4,10 +4,10 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 
 export type Baseline = { file: string; sha256: string };
 
-export const currentBase = "career-search/master-resume/base-resume-current.md";
-const originalBase = "career-search/master-resume/Nicolas_Leal_Base_Resume_v1.1.md";
+export const currentBase = "master-resume/base-resume-current.md";
+const originalBase = "master-resume/Nicolas_Leal_Base_Resume_v1.1.md";
 
-export async function snapshotBaseline(directory: string, repository: string, configured: string): Promise<Baseline> {
+export async function snapshotBaseline(directory: string, dataDir: string, configured: string): Promise<Baseline> {
   const pdf = extname(configured).toLowerCase() === ".pdf";
   if (await optionalFile(join(directory, "baseline.json"))) {
     throw new Error("Já existe um baseline para esta candidatura. Preserve-o ao iniciar uma nova experiência.");
@@ -15,29 +15,38 @@ export async function snapshotBaseline(directory: string, repository: string, co
   const file = pdf ? "baseline-resume.pdf" : "baseline-resume.md";
   const destination = join(directory, file);
   const previous = await optionalFile(destination);
-  const source = previous ?? await readBase(repository, configured);
+  const source = previous ?? await readBase(dataDir, configured);
   if (!previous) await writeFile(destination, source, { flag: "wx" });
   return { file, sha256: digest(source) };
 }
 
-async function readBase(repository: string, configured: string): Promise<Buffer> {
-  const base = await optionalFile(resolve(repository, configured));
-  if (base) return base;
-  return readFile(resolve(repository, configured === currentBase ? originalBase : configured));
+async function readBase(dataDir: string, configured: string): Promise<Buffer> {
+  const normalized = configured.replace(/^career-search[\\/]/, "");
+  const candidates = [
+    resolve(dataDir, normalized),
+    resolve(dataDir, configured),
+    resolve(dataDir, "..", configured),
+  ];
+  for (const candidate of candidates) {
+    const found = await optionalFile(candidate);
+    if (found) return found;
+  }
+  return readFile(resolve(dataDir, normalized === currentBase ? originalBase : normalized));
 }
 
-export async function seedCurrentBase(repository: string): Promise<void> {
-  const path = join(repository, currentBase);
-  if (!(await optionalFile(path))) await writeFile(path, await readBase(repository, currentBase), { flag: "wx" });
+export async function seedCurrentBase(dataDir: string): Promise<void> {
+  const path = join(dataDir, currentBase);
+  if (!(await optionalFile(path))) await writeFile(path, await readBase(dataDir, currentBase), { flag: "wx" });
 }
 
-export async function archiveProfileResumes(repository: string): Promise<void> {
-  const profile = join(repository, "career-search/master-resume");
+export async function archiveProfileResumes(dataDir: string): Promise<void> {
+  const profile = join(dataDir, "master-resume");
   for (const [source, folder] of [
-    [join(repository, currentBase), "base-resume-versions"],
+    [join(dataDir, currentBase), "base-resume-versions"],
     [join(profile, "master_resume.md"), "master-resume-versions"],
   ]) {
-    const bytes = await readFile(source);
+    const bytes = await optionalFile(source);
+    if (!bytes) continue;
     const versions = join(profile, folder);
     await mkdir(versions, { recursive: true });
     const path = join(versions, digest(bytes) + ".md");
@@ -45,15 +54,15 @@ export async function archiveProfileResumes(repository: string): Promise<void> {
   }
 }
 
-export async function alreadySubmitted(repository: string, directory: string): Promise<boolean> {
+export async function alreadySubmitted(dataDir: string, directory: string): Promise<boolean> {
   if (await optionalFile(join(directory, "submitted-at.txt"))) return true;
   const own = (await optionalFile(join(directory, "README.md")))?.toString() ?? "";
   if (hasSubmission(own)) return true;
   const url = postingKey(own);
   const researchId = own.match(/^- Pesquisa · `(MR-\d+)`/m)?.[1];
   if (!url && !researchId) return false;
-  const root = join(repository, "career-search/applications");
-  for (const entry of await readdir(root, { withFileTypes: true })) {
+  const root = join(dataDir, "applications");
+  for (const entry of await readdir(root, { withFileTypes: true }).catch(() => [])) {
     if (!entry.isDirectory()) continue;
     const bytes = await optionalFile(join(root, entry.name, "README.md"));
     const readme = bytes?.toString() ?? "";

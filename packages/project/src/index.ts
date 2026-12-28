@@ -14,6 +14,7 @@ import { evaluate, freeze, frozenInputs, proofComparison, resumeScoreCaption } f
 import { extractText, getDocumentProxy } from "unpdf";
 import { isAbsolute, join } from "node:path";
 import { isLeverPosting, leverPosting, leverPostingStatus } from "./lever.ts";
+import { discoverJobsFromCareerBank } from "./discovery.ts";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { steps } from "./steps.ts";
@@ -24,6 +25,8 @@ const configSchema = {
   applications: { type: "string[]", description: "IDs MR ou slugs das candidaturas a preparar.", default: [] },
   candidateLocation: { type: "string", description: "Localização do candidato (ex: São Paulo, Brazil).", default: "" },
   baseResume: { type: "string", description: "Currículo base Markdown ou PDF, relativo ao dataDir ou absoluto.", default: currentBase },
+  discoverySources: { type: "string[]", description: "Fontes de descoberta de vagas.", default: ["ats-public-api"] },
+  maxJobsPerRun: { type: "number", description: "Máximo de vagas descobertas automaticamente por execução.", default: 5 },
   "policy.maxRevisions": { type: "number", description: "Máximo de revisões automáticas após a primeira prova.", default: policy.maxRevisions },
 } satisfies ConfigSchema;
 
@@ -31,7 +34,7 @@ export function resolveDataDir(config: { dataDir?: string; repository?: string }
   const configured = config.dataDir?.trim();
   if (configured) return configured;
   const repo = config.repository?.trim();
-  if (repo) return repo;
+  if (repo) return join(repo, "career-search");
   return join(homedir(), ".career");
 }
 
@@ -82,19 +85,27 @@ export const plugin = defineWorkflow({
   decide,
   before,
   async discover({ config, ctx, ports: { queue, store } }) {
-    const selected = await selectedApplications(config.repository, config.applications);
-    for (const application of selected) await prepareApplication(config.repository, application);
-    if (queue && store) await reconcileSubmissions(config.repository, store.all(), queue, ctx.now());
+    const dataDir = resolveDataDir(config);
+    const entries = config.applications.length > 0
+      ? config.applications
+      : await discoverJobsFromCareerBank(dataDir, {
+          sources: config.discoverySources,
+          limit: config.maxJobsPerRun,
+        });
+    const selected = await selectedApplications(dataDir, entries);
+    for (const application of selected) await prepareApplication(dataDir, application);
+    if (queue && store) await reconcileSubmissions(dataDir, store.all(), queue, ctx.now());
     return [...new Set(selected.map(({ slug }) => slug))];
   },
   async observe({ config, ctx, ports }, record): Promise<Observation> {
     const id = unitOf(record);
-    if (!isAbsolute(config.repository) || !applicationSlug.test(id)) {
-      throw new Error("Configure um checkout absoluto e um slug válido para a candidatura.");
+    const dataDir = resolveDataDir(config);
+    if (!isAbsolute(dataDir) || !applicationSlug.test(id)) {
+      throw new Error("Configure um diretório de dados absoluto e um slug válido para a candidatura.");
     }
-    const directory = join(config.repository, "career-search", "applications", id);
+    const directory = join(dataDir, "applications", id);
     const now = ctx.now().getTime();
-    const selection = await applicationSelection(config.repository, config.applications, id, directory);
+    const selection = await applicationSelection(dataDir, config.applications, id, directory);
     if (selection) {
       return { directory, now, selection, candidateAnswered: false, chatAvailable: false, chatAnswers: "",
         proofValid: false, reviewValid: false, approved: false };
@@ -125,7 +136,7 @@ export const plugin = defineWorkflow({
     },
     async "check-availability"(scope, work) {
       const directory = work.observation.directory;
-      const { repository, baseResume, candidateLocation } = scope.config;
+      const { baseResume, candidateLocation } = scope.config;
       const readme = await optionalFile(join(directory, "README.md"));
       const posting = readme?.toString() ?? "";
       const [ashby, lever] = await Promise.all([ashbyAvailability(posting), leverPosting(posting)]);
@@ -140,7 +151,7 @@ export const plugin = defineWorkflow({
       if (result === "OPEN_ELIGIBLE") {
         if (!await ensureJobDescription(scope, work, lever.description)) return;
         work.outcomes.rubric = await scope.ports.careerAts.freeze(directory, resolveDataDir(scope.config), scope.ports.agent);
-        work.outcomes.baseline = await snapshotBaseline(directory, repository, baseResume);
+        work.outcomes.baseline = await snapshotBaseline(directory, resolveDataDir(scope.config), baseResume);
       }
       work.outcomes.result = result;
     },
@@ -189,7 +200,7 @@ export const plugin = defineWorkflow({
       const result = await ask(scope, work, step, stepNotes(step, work.record));
       if (result === undefined) return;
       if (step === "clarify") {
-        await archiveProfileResumes(scope.config.repository);
+        await archiveProfileResumes(resolveDataDir(scope.config));
         work.outcomes.result = result;
         return;
       }
@@ -244,15 +255,15 @@ export const plugin = defineWorkflow({
 });
 
 async function reconcileSubmissions(
-  repository: string, records: readonly ApplicationRecord[],
+  dataDir: string, records: readonly ApplicationRecord[],
   queue: Queue & { running?(): QueueItem[] }, now: Date,
 ): Promise<void> {
   for (const record of records) {
     const slug = unitOf(record);
     if (finalApplicationStates.includes(record.state) || !applicationSlug.test(slug)) continue;
 
-    const directory = join(repository, "career-search", "applications", slug);
-    if (!await alreadySubmitted(repository, directory)) continue;
+    const directory = join(dataDir, "applications", slug);
+    if (!await alreadySubmitted(dataDir, directory)) continue;
     if (queue.running?.().some(({ workId }) => workId === record.id)) continue;
 
     queue.promote(record.id, now);
@@ -263,10 +274,15 @@ async function reconcileSubmissions(
 }
 
 async function applicationSelection(
-  repository: string, applications: readonly string[], id: string, directory: string,
+  dataDir: string, applications: readonly string[], id: string, directory: string,
 ): Promise<Observation["selection"]> {
-  if (await alreadySubmitted(repository, directory)) return "submitted";
-  const selected = await selectedApplications(repository, applications);
+  if (await alreadySubmitted(dataDir, directory)) return "submitted";
+  if (applications.length === 0) {
+    const bank = await optionalFile(join(dataDir, "career-bank.yaml"));
+    if (!bank) return "deselected";
+    return;
+  }
+  const selected = await selectedApplications(dataDir, applications);
   if (!selected.some(({ slug }) => slug === id)) return "deselected";
 }
 
@@ -549,8 +565,8 @@ async function prepareClarification(scope: Scope, work: Work): Promise<void> {
     await writeFile(join(directory, "escalation-answers.md"), work.record.escalationAnswers + "\n");
   }
   if (chatAnswers) await writeFile(join(directory, "candidate-answers.md"), chatAnswers + "\n", { flag: "wx" });
-  await seedCurrentBase(scope.config.repository);
-  await archiveProfileResumes(scope.config.repository);
+  await seedCurrentBase(resolveDataDir(scope.config));
+  await archiveProfileResumes(resolveDataDir(scope.config));
 }
 
 async function ensureJobDescription(scope: Scope, work: Work, officialDescription?: string): Promise<boolean> {

@@ -116,7 +116,8 @@ export async function evaluate(
 }
 
 async function evaluator(repository: string, cwd: string, agent?: HarnessAsk) {
-  const dotenv = await optionalFile(join(repository, ".env"));
+  const dotenv = await optionalFile(join(repository, ".env"))
+    ?? await optionalFile(join(repository, "..", ".env"));
   const env = { ...parseEnv(dotenv?.toString() ?? ""), ...process.env };
   if (env.ATS_API_KEY?.trim()) {
     return createATSEvaluator(createModelFromEnv(env));
