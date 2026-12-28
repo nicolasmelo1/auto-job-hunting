@@ -1,6 +1,6 @@
 import {
-  appendDiscoveredJobs, assertDiscoverySources, createPoliteLimiter,
-  discoverJobsFromCareerBank, jobContentHash, parseCareerBank,
+  appendDiscoveredJobs, assertDiscoverySources, canonicalJobUrl, createPoliteLimiter,
+  discoverJobsFromCareerBank, discoverJobsReport, jobContentHash, parseCareerBank, roundRobinJobs,
 } from "../src/discovery.ts";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
@@ -61,7 +61,7 @@ test("discoverJobsFromCareerBank fetches public ATS boards, writes CSV, and resp
       ],
     }), { status: 200 });
 
-    const ids = await discoverJobsFromCareerBank(dir, { sources: ["ats-public-api"], limit: 1, fetchImpl: fakeFetch });
+    const ids = await discoverJobsFromCareerBank(dir, { sources: ["ats-public-api"], limit: 1, fetchImpl: fakeFetch, minDelayMs: 0 });
     assert.deepEqual(ids, ["MR-001"]);
     const selected = await selectedApplications(dir, ids);
     assert.equal(selected[0]?.listing?.company, "stripe");
@@ -83,6 +83,93 @@ test("selectedApplications accepts legacy role column in market_research.csv", a
     assert.deepEqual(parseCareerBank("companies:\n  - name: Acme\n    careersUrl: https://boards.greenhouse.io/acme\n"), [
       { name: "Acme", careersUrl: "https://boards.greenhouse.io/acme", connector: "ats-public-api" },
     ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("handles titles with commas, quotes, and accents via parseCsv without column shifting", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "career-csv-commas-"));
+  try {
+    const added = await appendDiscoveredJobs(dir, [
+      {
+        company: 'Café, Inc. "Brasil"',
+        role: "Senior Engineer, Platform & APIs — São Paulo",
+        url: "https://boards.greenhouse.io/cafe/jobs/101?utm_source=test",
+        description: "Build distributed APIs.",
+      },
+    ]);
+    assert.equal(added, 1);
+    assert.equal(canonicalJobUrl("https://boards.greenhouse.io/cafe/jobs/101/?utm_source=x#top"), "https://boards.greenhouse.io/cafe/jobs/101");
+
+    const selected = await selectedApplications(dir, ["MR-001"]);
+    assert.equal(selected[0]?.listing?.company, 'Café, Inc. "Brasil"');
+    assert.equal(selected[0]?.listing?.title, "Senior Engineer, Platform & APIs — São Paulo");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("distributes jobs round-robin across companies, fetches new jobs on second run, detects embedded ATS, and reports failed sites", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "career-round-robin-"));
+  try {
+    await writeFile(
+      join(dir, "career-bank.yaml"),
+      [
+        "companies:",
+        '  - name: "Alpha"',
+        '    careersUrl: "https://careers.alpha.example/jobs"',
+        "    connector: camofox",
+        '  - name: "Beta"',
+        '    careersUrl: "https://apply.workable.com/beta/"',
+        "    connector: ats-public-api",
+        '  - name: "Broken"',
+        '    careersUrl: "https://down.example/careers"',
+        "    connector: camofox",
+      ].join("\n") + "\n",
+    );
+
+    const requestedUrls: string[] = [];
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url === "https://careers.alpha.example/jobs") {
+        return new Response('<a href="https://boards.greenhouse.io/alpha">Open roles</a>', { status: 200 });
+      }
+      if (url === "https://boards-api.greenhouse.io/v1/boards/alpha/jobs?content=true") {
+        return new Response(JSON.stringify({
+          jobs: [
+            { title: "Nurse Practitioner", absolute_url: "https://boards.greenhouse.io/alpha/jobs/1", content: "Clinical care" },
+            { title: "Nurse Practitioner", absolute_url: "https://boards.greenhouse.io/alpha/jobs/2", content: "ICU care" },
+          ],
+        }), { status: 200 });
+      }
+      if (url === "https://apply.workable.com/api/v3/accounts/beta/jobs") {
+        return new Response(JSON.stringify({
+          results: [
+            { title: "Product Designer", shortcode: "ABC1", location: { city: "Berlin", country: "Germany" }, remote: true },
+            { title: "Design Lead", shortcode: "ABC2", location: { city: "Berlin", country: "Germany" }, remote: false },
+          ],
+        }), { status: 200 });
+      }
+      return new Response("Service Unavailable", { status: 503 });
+    };
+
+    const first = await discoverJobsReport(dir, { limit: 2, fetchImpl: fakeFetch, minDelayMs: 0 });
+    assert.equal(first.added, 2);
+    assert.equal(first.warnings.length, 1);
+    assert.equal(first.warnings[0]?.company, "Broken");
+    assert.match(first.warnings[0]?.reason ?? "", /503/);
+    assert.ok(requestedUrls.includes("https://boards-api.greenhouse.io/v1/boards/alpha/jobs?content=true"));
+
+    const second = await discoverJobsReport(dir, { limit: 2, fetchImpl: fakeFetch, minDelayMs: 0 });
+    assert.equal(second.added, 2, "Second run should discover the next 2 unseen jobs instead of repeating the first 2");
+
+    const rr = roundRobinJobs(new Map([
+      ["A", [{ company: "A", role: "1", url: "https://a/1", description: "1" }, { company: "A", role: "2", url: "https://a/2", description: "2" }]],
+      ["B", [{ company: "B", role: "1", url: "https://b/1", description: "1" }]],
+    ]), 3);
+    assert.deepEqual(rr.map((j) => `${j.company}:${j.role}`), ["A:1", "B:1", "A:2"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

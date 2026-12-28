@@ -30,12 +30,9 @@ export async function importBaseResume(dataDir: string, sourcePath: string): Pro
 }
 
 export const DISCOVERY_SOURCES = [
-  { id: "ats-public-api", desc: "Free — reads Greenhouse, Lever & Ashby career boards directly (no API key)" },
-  { id: "camofox", desc: "Built-in browser fallback for custom career pages (Amazon, Apple, Google)" },
-  { id: "ats-jobs-mcp", desc: "Open-source ATS MCP server (https://github.com/job-data-labs/ats-jobs-mcp)" },
-  { id: "firecrawl", desc: "Scrapes any custom career page; needs FIRECRAWL_API_KEY (https://firecrawl.dev)" },
-  { id: "monid", desc: "Free LinkedIn API & MCP gateway (https://monid.ai)" },
-  { id: "jobspy", desc: "Open-source scraper for LinkedIn, Indeed & Glassdoor (https://github.com/speedyapply/JobSpy)" },
+  { id: "ats-public-api", desc: "Free — reads Greenhouse, Lever, Ashby & Workable boards directly (and auto-detects them on custom career pages)" },
+  { id: "camofox", desc: "Local browser fallback for custom career pages (requires local Camofox server on 127.0.0.1:9377)" },
+  { id: "firecrawl", desc: "Scrapes custom career pages via Firecrawl API (requires FIRECRAWL_API_KEY)" },
 ] as const;
 
 /** Parses comma-separated numbers (e.g. "1,2") or source IDs into validated discovery source IDs. */

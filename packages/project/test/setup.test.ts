@@ -72,7 +72,7 @@ test("addCompaniesToCareerBank appends URLs with inferred connectors and skips d
 
 test("parseDiscoverySelection accepts numbers, names, and defaults to ats-public-api", () => {
   assert.deepEqual(parseDiscoverySelection(""), ["ats-public-api"]);
-  assert.deepEqual(parseDiscoverySelection("1, 2, 6"), ["ats-public-api", "camofox", "jobspy"]);
+  assert.deepEqual(parseDiscoverySelection("1, 2, 3"), ["ats-public-api", "camofox", "firecrawl"]);
   assert.deepEqual(parseDiscoverySelection("firecrawl, 1"), ["firecrawl", "ats-public-api"]);
 });
 
