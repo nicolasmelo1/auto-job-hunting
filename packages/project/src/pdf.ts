@@ -67,9 +67,15 @@ export function reorderMarkdownSections(markdown: string, sectionOrder?: readonl
 /** Renders plain resume Markdown into a clean, selectable-text PDF with WinAnsi accents and proportional width wrapping. */
 export function renderMarkdownToPdf(markdown: string, options: PdfRenderOptions = {}): Buffer {
   const style = TEMPLATES[options.template ?? "classic"] ?? TEMPLATES.classic;
+  const maxPages = options.maxPages ?? 1;
   const ordered = reorderMarkdownSections(markdown, options.sectionOrder);
   const lines = parseMarkdownLines(ordered, style);
   const pages = paginate(lines, style);
+  if (Number.isFinite(maxPages) && maxPages > 0 && pages.length > maxPages) {
+    throw new Error(
+      `PDF excedeu o limite configurado de ${maxPages} página(s): gerou ${pages.length} páginas. Reduza o conteúdo ou aumente maxPages no config.yaml.`,
+    );
+  }
   return buildPdf(pages);
 }
 
@@ -179,20 +185,40 @@ function paginate(lines: StyledLine[], style: TemplateStyle): string[] {
 }
 
 const WINANSI_SPECIAL: Readonly<Record<string, number>> = {
-  "\u2013": 0x96, // en-dash
-  "\u2014": 0x97, // em-dash
-  "\u2022": 0x95, // bullet
-  "\u2018": 0x91,
-  "\u2019": 0x92,
-  "\u201C": 0x93,
-  "\u201D": 0x94,
-  "\u20AC": 0x80, // euro
+  "\u20AC": 0x80, // €
+  "\u201A": 0x82, // ‚
+  "\u0192": 0x83, // ƒ
+  "\u201E": 0x84, // „
+  "\u2026": 0x85, // …
+  "\u2020": 0x86, // †
+  "\u2021": 0x87, // ‡
+  "\u02C6": 0x88, // ˆ
+  "\u2030": 0x89, // ‰
+  "\u0160": 0x8A, // Š
+  "\u2039": 0x8B, // ‹
+  "\u0152": 0x8C, // Œ
+  "\u017D": 0x8E, // Ž
+  "\u2018": 0x91, // ‘
+  "\u2019": 0x92, // ’
+  "\u201C": 0x93, // “
+  "\u201D": 0x94, // ”
+  "\u2022": 0x95, // •
+  "\u2013": 0x96, // –
+  "\u2014": 0x97, // —
+  "\u02DC": 0x98, // ˜
+  "\u2122": 0x99, // ™
+  "\u0161": 0x9A, // š
+  "\u203A": 0x9B, // ›
+  "\u0153": 0x9C, // œ
+  "\u017E": 0x9E, // ž
+  "\u0178": 0x9F, // Ÿ
 };
 
-/** Encodes text to PDF WinAnsi string literal, preserving accented Latin-1 characters. */
+/** Encodes text to PDF WinAnsi string literal; throws on unsupported Unicode characters instead of silently dropping them. */
 function escapePdfText(text: string): string {
   const nfc = text.normalize("NFC");
   let out = "";
+  const unsupported = new Set<string>();
   for (const ch of nfc) {
     const special = WINANSI_SPECIAL[ch];
     if (special !== undefined) {
@@ -206,7 +232,14 @@ function escapePdfText(text: string): string {
       out += ch;
     } else if (code >= 0xa0 && code <= 0xff) {
       out += `\\${code.toString(8).padStart(3, "0")}`;
+    } else if (code >= 0x20) {
+      unsupported.add(`${ch} (U+${code.toString(16).toUpperCase().padStart(4, "0")})`);
     }
+  }
+  if (unsupported.size > 0) {
+    throw new Error(
+      `PDF contém caractere(s) fora do mapa WinAnsi que seriam corrompidos: ${[...unsupported].join(", ")}. Substitua-os ou use um renderizador Unicode.`,
+    );
   }
   return out;
 }
