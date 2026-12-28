@@ -85,46 +85,48 @@ function truncateSection(text: string, maxChars: number): { text: string; trunca
   return { text: `${clean.slice(0, maxChars - 3).trimEnd()}...`, truncated: true };
 }
 
+function readJobHeader(readme: string): string[] {
+  const lines = ["📋 Resumo da candidatura"];
+  const heading = /^#\s+(.+)$/m.exec(readme)?.[1]?.trim();
+  const url = /\[Vaga original\]\((https?:\/\/[^)]+)\)/i.exec(readme)?.[1]?.trim();
+  if (heading) lines.push(`Vaga: ${heading}`);
+  if (url) lines.push(`Link: ${url}`);
+  return lines;
+}
+
+function appendSummarySection(
+  sections: string[],
+  files: string[],
+  label: string,
+  content: string,
+  maxChars: number,
+  attachPath?: string,
+): void {
+  if (!content) return;
+  const part = truncateSection(content, maxChars);
+  sections.push(`\n${label}\n${part.text}`);
+  if (part.truncated && attachPath) files.push(attachPath);
+}
+
 /** Builds a Telegram-ready summary containing the job link, candidate answers, screening drafts, and cover letter. */
 export async function buildApplicationSummary(
   directory: string,
 ): Promise<{ text: string; files: string[] } | undefined> {
-  const [readmeBuf, answersBuf, reviewBuf, coverBuf] = await Promise.all([
-    optionalFile(join(directory, "README.md")),
-    optionalFile(join(directory, "candidate-answers.md")),
-    optionalFile(join(directory, "application-review.md")),
-    optionalFile(join(directory, "cover-letter.md")),
+  const readText = async (name: string) => (await optionalFile(join(directory, name)))?.toString("utf8").trim() ?? "";
+  const [readme, answers, review, cover] = await Promise.all([
+    readText("README.md"),
+    readText("candidate-answers.md"),
+    readText("application-review.md"),
+    readText("cover-letter.md"),
   ]);
-
-  const answers = answersBuf?.toString("utf8").trim() ?? "";
-  const review = reviewBuf?.toString("utf8").trim() ?? "";
-  const cover = coverBuf?.toString("utf8").trim() ?? "";
   if (!answers && !review && !cover) return undefined;
 
-  const readme = readmeBuf?.toString("utf8") ?? "";
-  const heading = /^#\s+(.+)$/m.exec(readme)?.[1]?.trim();
-  const url = /\[Vaga original\]\((https?:\/\/[^)]+)\)/i.exec(readme)?.[1]?.trim();
-
-  const sections: string[] = ["📋 Resumo da candidatura"];
-  if (heading) sections.push(`Vaga: ${heading}`);
-  if (url) sections.push(`Link: ${url}`);
-
+  const sections = readJobHeader(readme);
   const files: string[] = [];
-  if (answers) {
-    const part = truncateSection(answers, 900);
-    sections.push(`\n💬 Suas respostas usadas:\n${part.text}`);
-  }
-  if (cover) {
-    const part = truncateSection(cover, 1200);
-    sections.push(`\n✉️ Cover letter:\n${part.text}`);
-    if (part.truncated) files.push(join(directory, "cover-letter.md"));
-  }
-  if (review) {
-    const remaining = Math.max(400, TELEGRAM_TEXT_LIMIT - sections.join("\n").length - 80);
-    const part = truncateSection(review, remaining);
-    sections.push(`\n📝 Formulário e respostas sugeridas:\n${part.text}`);
-    if (part.truncated) files.push(join(directory, "application-review.md"));
-  }
+  appendSummarySection(sections, files, "💬 Suas respostas usadas:", answers, 900);
+  appendSummarySection(sections, files, "✉️ Cover letter:", cover, 1200, join(directory, "cover-letter.md"));
+  const remaining = Math.max(400, TELEGRAM_TEXT_LIMIT - sections.join("\n").length - 80);
+  appendSummarySection(sections, files, "📝 Formulário e respostas sugeridas:", review, remaining, join(directory, "application-review.md"));
 
   return { text: sections.join("\n"), files };
 }
