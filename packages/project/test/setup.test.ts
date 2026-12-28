@@ -4,9 +4,11 @@ import {
   requiredExternalPlugins, saveAmyEnvVar, upsertAmyConfig,
 } from "../src/setup.ts";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { recordManualSubmission, resolveSubmitDataDir } from "../src/submit.ts";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { plugin } from "../src/index.ts";
+import { renderStepPrompt } from "../src/steps.ts";
 import test from "node:test";
 import { tmpdir } from "node:os";
 
@@ -198,5 +200,27 @@ test("quality gate: every setting emitted by setup.ts is declared in workflow co
   const schemaKeys = new Set(Object.keys(plugin.configSchema ?? {}));
   for (const key of emittedKeys) {
     assert.ok(schemaKeys.has(key), `setup.ts emitted setting '${key}' which is not declared in workflow configSchema`);
+  }
+});
+
+test("steps prompts and submit.ts use resolved dataDir instead of hardcoded career-search/", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "career-submit-"));
+  try {
+    const prompt = renderStepPrompt("availability", dir);
+    assert.ok(prompt.includes(`${dir}/market_research.csv`));
+    assert.ok(!prompt.includes("career-search/"));
+
+    const appDir = join(dir, "applications", "acme-eng-mr-001");
+    await mkdir(appDir, { recursive: true });
+    await writeFile(join(appDir, "README.md"), "# Acme\n");
+    const amyConfig = join(dir, "config.yaml");
+    await writeFile(amyConfig, `workflows:\n  career:\n    settings:\n      dataDir: ${JSON.stringify(dir)}\n`);
+
+    const resolved = await resolveSubmitDataDir("acme-eng-mr-001", amyConfig);
+    assert.equal(resolved, dir);
+    const saved = await recordManualSubmission(resolved, "acme-eng-mr-001", "2026-12-27T12:00:00Z");
+    assert.equal(await readFile(saved, "utf8"), "2026-12-27T12:00:00Z\n");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

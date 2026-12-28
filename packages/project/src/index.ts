@@ -14,10 +14,10 @@ import { evaluate, freeze, frozenInputs, proofComparison, resumeScoreCaption } f
 import { extractText, getDocumentProxy } from "unpdf";
 import { isAbsolute, join } from "node:path";
 import { isLeverPosting, leverPosting, leverPostingStatus } from "./lever.ts";
+import { renderStepPrompt, steps } from "./steps.ts";
 import { discoverJobsFromCareerBank } from "./discovery.ts";
 import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
-import { steps } from "./steps.ts";
 
 const configSchema = {
   repository: { type: "string", description: "Caminho absoluto do checkout do código.", default: "" },
@@ -602,8 +602,9 @@ async function ask(scope: Scope, work: Work, step: Step, note = "", allowed?: re
   const task = steps[step];
   const responses = allowed ?? task.response;
   const directory = work.observation.directory;
+  const prompt = renderStepPrompt(step, resolveDataDir(scope.config));
   const reply = await scope.ports.agent.ask(
-    `Candidatura: ${directory}\n${task.prompt}\n${note}\nMantenha os demais arquivos do checkout intactos.
+    `Candidatura: ${directory}\n${prompt}\n${note}\nMantenha os demais arquivos do checkout intactos.
 Na última linha da resposta, escreva RESULT: seguido de um destes valores: ${responses.join(", ")}.`,
     scope.config.repository,
     { workId: work.record.id, step },
