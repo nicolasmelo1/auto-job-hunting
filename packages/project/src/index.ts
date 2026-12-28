@@ -7,7 +7,7 @@ import { type Clarification, buildApplicationSummary, confirmedAnswers, escalati
 import { type PostingStatus, ashbyAvailability, ashbyPostingStatus, isAshbyPosting } from "./ashby.ts";
 import { type Proof, digest, fileDigest, optionalFile, proofMatches, readFeedback, sealReview } from "./artifacts.ts";
 import { alreadySubmitted, archiveProfileResumes, currentBase, seedCurrentBase, snapshotBaseline } from "./profile.ts";
-import { appendFile, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, copyFile, readFile, rm, writeFile } from "node:fs/promises";
 import { applicationSlug, prepareApplication, selectedApplications } from "./applications.ts";
 import { ensureMarketProfile, prefilterJob } from "./market-profile.ts";
 import { escalationQuestions, renderCandidateQuestions } from "./questions.ts";
@@ -209,11 +209,16 @@ export const plugin = defineWorkflow({
       const caption = await resumeScoreCaption(directory, proof.reportSha256);
       if (!await proofMatches(directory, proof)) return;
       const pdfPath = join(directory, "resume.pdf");
+      const safeCompany = id.split("-")[0] || "vaga";
+      const dateStamp = scope.ctx.now().toISOString().slice(0, 10);
+      const deliveryPath = join(directory, `CV_${safeCompany}_${dateStamp}.pdf`);
+      await copyFile(pdfPath, deliveryPath).catch(() => {});
+      const fileToDeliver = await optionalFile(deliveryPath) ? deliveryPath : pdfPath;
       if (chat.uploads) {
-        await chat.post(thread, { text: caption, files: [pdfPath] });
+        await chat.post(thread, { text: caption, files: [fileToDeliver] });
       } else {
         await chat.post(thread, {
-          text: `${caption}\n\nPDF pronto em: ${pdfPath}\nRevise o currículo e aprove para seguir.`,
+          text: `${caption}\n\nPDF pronto em: ${fileToDeliver}\nRevise o currículo e aprove para seguir.`,
         });
       }
       const summary = await buildApplicationSummary(directory);
@@ -635,8 +640,12 @@ async function ask(scope: Scope, work: Work, step: Step, note = "", allowed?: re
   const responses = allowed ?? task.response;
   const directory = work.observation.directory;
   const prompt = renderStepPrompt(step, resolveDataDir(scope.config));
+  const sectionsFlag = scope.config.resumeSections.length > 0
+    ? ` --sections ${JSON.stringify(scope.config.resumeSections.join(","))}`
+    : "";
+  const renderCmd = `pnpm resume:pdf resume.md resume.pdf --template ${scope.config.resumeTemplate}${sectionsFlag} --max-pages ${scope.config.maxPages}`;
   const pdfNote = step === "tailor" || step === "proof"
-    ? `Configuração do PDF: template=${scope.config.resumeTemplate}, maxPages=${scope.config.maxPages}${scope.config.resumeSections.length > 0 ? `, ordem das seções=${scope.config.resumeSections.join(", ")}` : ""}.`
+    ? `Configuração do PDF: template=${scope.config.resumeTemplate}, maxPages=${scope.config.maxPages}. Renderize com: ${renderCmd}`
     : "";
   const fullNote = [note, pdfNote].filter(Boolean).join("\n");
   const workCwd = scope.config.dataDir?.trim() ? resolveDataDir(scope.config) : scope.config.repository;
@@ -648,6 +657,17 @@ Na última linha da resposta, escreva RESULT: seguido de um destes valores: ${re
   );
   if (reply.run.outcome === "rate-limited") {
     work.outcomes.agentRetry = { notATry: true, retryAfterMs: reply.run.retryAfterMs || 300_000 } satisfies NotATry;
+    return;
+  }
+  if (/está aberto em outro programa|EBUSY|EPERM|EACCES/i.test(reply.text)) {
+    const chat = scope.ports.conversation;
+    if (chat) {
+      const thread = await chat.open(work.record.id, `Candidatura · ${work.record.id}`);
+      await chat.post(thread, {
+        text: "⚠️ resume.pdf está aberto em outro programa (ex.: Adobe Acrobat). Feche o arquivo — vou tentar novamente em 1 minuto sem gastar uma revisão.",
+      });
+    }
+    work.outcomes.agentRetry = { notATry: true, retryAfterMs: 60_000 } satisfies NotATry;
     return;
   }
   if (reply.run.outcome !== "completed") {
