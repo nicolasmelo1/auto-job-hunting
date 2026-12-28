@@ -97,7 +97,7 @@ test("upsertAmyConfig wraps first write with markers, is idempotent, and migrate
 test("renderAmyProfileSnippet mounts full Amy plugin stack in required order with and without Telegram", () => {
   const extractPlugins = (snippet: string) => {
     const block = snippet.match(/ {4}plugins:\n([\s\S]*?)\n {4}settings:/)?.[1] ?? "";
-    return block.split("\n").map((line) => line.trim().replace(/^- /, "").replace(/^"|"$/g, ""));
+    return block.split("\n").map((line) => JSON.parse(line.trim().replace(/^- /, "")) as string);
   };
 
   const withoutTg = extractPlugins(renderAmyProfileSnippet({

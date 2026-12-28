@@ -32,7 +32,7 @@
     "packages/project/test/discovery.test.ts": "7be37e58a6208c5a3ad6214009225db9f2ebb9d052a837d09749f0f1fdcbd8f4",
     "packages/project/test/pdf.test.ts": "66c7b49e74deb988c3778e75d5423b8a123fd0105987032ad5705a8d471cfef2",
     "packages/project/test/questions.test.ts": "8c158f35c8e50ebb1bf81d465b3222cce8538a4885850fe4646b9c24fc978936",
-    "packages/project/test/setup.test.ts": "97e69f1fb9b065a006f2e6e7dfea54fa64f69f63aee178e51fa0fda1c34784d3",
+    "packages/project/test/setup.test.ts": "aadcb99033a37f6d2c98d316c9636951416bd6ddfc6132edba52372d64e1967a",
     "packages/project/test/workflow.test.ts": "be0dd42c05008f376b1597ecea07a5ab7cf2fa43b024913db31b181c5c5d9f2b",
     "plugins/camofox-plugin/test/browser.e2e.test.ts": "fa1759c4e532ba90606bf0a4c5d29f5aa1f474f2e402fcf6efd4c83d4eef3b17"
   }
