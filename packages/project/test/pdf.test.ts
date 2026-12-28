@@ -78,3 +78,24 @@ test("seedCurrentBase extracts text from PDF-only baseResume and replaces placeh
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("renderMarkdownToPdf enforces maxPages, supports extended WinAnsi (Œ, Š, …, ™), and rejects unsupported characters", async () => {
+  const extended = renderMarkdownToPdf("# Œuvre Štefan\n- Built platforms… Acme™\n");
+  const doc = await getDocumentProxy(new Uint8Array(extended));
+  const { text } = await extractText(doc, { mergePages: true });
+  assert.match(text, /Œuvre/);
+  assert.match(text, /Štefan/);
+  assert.match(text, /…/);
+
+  assert.throws(
+    () => renderMarkdownToPdf("# Łódź Engineer\n- Built APIs → scale\n"),
+    /fora do mapa WinAnsi/,
+  );
+
+  const longResume = ["# Long CV", ...Array.from({ length: 80 }, (_, i) => `- Achievement item ${i} with measurable impact.`)].join("\n");
+  assert.throws(() => renderMarkdownToPdf(longResume, { maxPages: 1 }), /excedeu o limite configurado de 1/);
+  const multiPage = renderMarkdownToPdf(longResume, { maxPages: 3 });
+  const multiDoc = await getDocumentProxy(new Uint8Array(multiPage));
+  const { totalPages } = await extractText(multiDoc, { mergePages: true });
+  assert.ok(totalPages >= 2 && totalPages <= 3);
+});

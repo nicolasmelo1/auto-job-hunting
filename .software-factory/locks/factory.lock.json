@@ -30,7 +30,7 @@
     "packages/factory/workspace-evidence.ts": "77d45e8e164931ac9c94c5d79e4142352a7bec50c3dd55380834808df5c5eb36",
     "packages/project/test/ashby.test.ts": "fb56ec0cec7157aab973efd7ef6f6c12d86ac05d70a6b8965703bb9a83ddf3e8",
     "packages/project/test/discovery.test.ts": "7c6b8373608dbcd5128375cf9d68ac42489db4bdfac22b5ae7d137862ac64774",
-    "packages/project/test/pdf.test.ts": "c4d2a03079bebca0e00591cdd4a39b07c09748fdf7de56097167324bab9db9e6",
+    "packages/project/test/pdf.test.ts": "ff74540a489f082f2c397f556d7fc3e383433c0fe8f9872f8d073263b98fe16f",
     "packages/project/test/questions.test.ts": "6a5ed69e499a6473d5d4c420b893f80e5cee962a4b1013e6d08e7f7265acc789",
     "packages/project/test/setup.test.ts": "7a972f322b2d87f77c05e708681d576efcd2a5dbb885e2584633d7e1d2fb1d39",
     "packages/project/test/workflow.test.ts": "be0dd42c05008f376b1597ecea07a5ab7cf2fa43b024913db31b181c5c5d9f2b",

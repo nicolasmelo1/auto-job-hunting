@@ -635,9 +635,13 @@ async function ask(scope: Scope, work: Work, step: Step, note = "", allowed?: re
   const responses = allowed ?? task.response;
   const directory = work.observation.directory;
   const prompt = renderStepPrompt(step, resolveDataDir(scope.config));
+  const pdfNote = step === "tailor" || step === "proof"
+    ? `Configuração do PDF: template=${scope.config.resumeTemplate}, maxPages=${scope.config.maxPages}${scope.config.resumeSections.length > 0 ? `, ordem das seções=${scope.config.resumeSections.join(", ")}` : ""}.`
+    : "";
+  const fullNote = [note, pdfNote].filter(Boolean).join("\n");
   const workCwd = scope.config.dataDir?.trim() ? resolveDataDir(scope.config) : scope.config.repository;
   const reply = await scope.ports.agent.ask(
-    `Candidatura: ${directory}\n${prompt}\n${note}\nMantenha os demais arquivos do checkout intactos.
+    `Candidatura: ${directory}\n${prompt}\n${fullNote}\nMantenha os demais arquivos do checkout intactos.
 Na última linha da resposta, escreva RESULT: seguido de um destes valores: ${responses.join(", ")}.`,
     workCwd,
     { workId: work.record.id, step },
