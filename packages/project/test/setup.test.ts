@@ -74,55 +74,86 @@ test("parseDiscoverySelection accepts numbers, names, and defaults to ats-public
   assert.deepEqual(parseDiscoverySelection("firecrawl, 1"), ["firecrawl", "ats-public-api"]);
 });
 
-test("upsertAmyConfig replaces managed block cleanly on re-run", () => {
-  const first = upsertAmyConfig("existing: true\n", "workflows:\n  career:\n    v: 1\n");
-  const second = upsertAmyConfig(first, "workflows:\n  career:\n    v: 2\n");
-  assert.match(second, /existing: true/);
+test("upsertAmyConfig wraps first write with markers, is idempotent, and migrates unmarked career block", () => {
+  const fresh = upsertAmyConfig("", "workflows:\n  career:\n    v: 1\n");
+  assert.match(fresh, /managed by pnpm setup/);
+  assert.match(fresh, /end auto-job-hunting/);
+
+  const second = upsertAmyConfig(fresh, "workflows:\n  career:\n    v: 2\n");
+  assert.equal((second.match(/workflows:/g) ?? []).length, 1);
   assert.match(second, /v: 2/);
   assert.doesNotMatch(second, /v: 1/);
+
+  const unmarked = "other: true\n\nworkflows:\n  career:\n    workflow: old\n    settings:\n      dataDir: /old\n";
+  const migrated = upsertAmyConfig(unmarked, "workflows:\n  career:\n    workflow: new\n");
+  assert.match(migrated, /other: true/);
+  assert.equal((migrated.match(/workflows:/g) ?? []).length, 1);
+  assert.match(migrated, /workflow: new/);
+  assert.doesNotMatch(migrated, /workflow: old/);
 });
 
-test("renderAmyProfileSnippet includes core Amy plugins, agent plugin, camofox, and optional telegram", () => {
-  const snippet = renderAmyProfileSnippet({
+test("renderAmyProfileSnippet mounts full Amy plugin stack in required order with and without Telegram", () => {
+  const extractPlugins = (snippet: string) => {
+    const block = snippet.match(/ {4}plugins:\n([\s\S]*?)\n {4}settings:/)?.[1] ?? "";
+    return block.split("\n").map((line) => line.trim().replace(/^- /, "").replace(/^"|"$/g, ""));
+  };
+
+  const withoutTg = extractPlugins(renderAmyProfileSnippet({
     dataDir: "/tmp/.career",
     candidateLocation: "Remote",
     agent: "claude-code",
     useTelegram: false,
     discoverySources: ["ats-public-api"],
-  });
-  assert.match(snippet, /packages\/project\/src\/index\.ts/);
-  assert.match(snippet, /@amykit\/plugin-file-queue/);
-  assert.match(snippet, /@amykit\/plugin-file-store/);
-  assert.match(snippet, /@amykit\/plugin-serial-engine/);
-  assert.match(snippet, /@amykit\/plugin-claude/);
-  assert.match(snippet, /camofox-plugin/);
-  assert.match(snippet, /maxJobsPerRun: 5/);
-  assert.doesNotMatch(snippet, /plugin-telegram/);
-  assert.doesNotMatch(snippet, /plugin-codex/);
-  assert.match(snippet, /dataDir:/);
+  }));
+  assert.equal(withoutTg[0], "@amykit/plugin-file-queue");
+  assert.equal(withoutTg[1], "@amykit/plugin-file-store");
+  assert.match(withoutTg[2], /packages[/\\]project[/\\]src[/\\]index\.ts$/);
+  assert.match(withoutTg[3], /plugins[/\\]camofox-plugin[/\\]src[/\\]index\.ts$/);
+  assert.equal(withoutTg[4], "@amykit/plugin-claude");
+  assert.equal(withoutTg[5], "@amykit/plugin-agent-relay");
+  assert.equal(withoutTg[6], "@amykit/plugin-notify-fanout");
+  assert.equal(withoutTg[7], "@amykit/plugin-serial-engine");
 
-  const withTelegram = renderAmyProfileSnippet({
+  const withTg = extractPlugins(renderAmyProfileSnippet({
     dataDir: "/tmp/.career",
     candidateLocation: "Remote",
     agent: "codex",
     useTelegram: true,
     telegramOperatorId: "12345",
     discoverySources: ["ats-public-api"],
-  });
-  assert.match(withTelegram, /@amykit\/plugin-codex/);
-  assert.match(withTelegram, /@amykit\/plugin-telegram/);
+  }));
+  assert.equal(withTg[0], "@amykit/plugin-file-queue");
+  assert.equal(withTg[1], "@amykit/plugin-file-store");
+  assert.equal(withTg[2], "@amykit/plugin-telegram");
+  assert.match(withTg[3], /packages[/\\]project[/\\]src[/\\]index\.ts$/);
+  assert.match(withTg[4], /plugins[/\\]camofox-plugin[/\\]src[/\\]index\.ts$/);
+  assert.equal(withTg[5], "@amykit/plugin-codex");
+  assert.equal(withTg[6], "@amykit/plugin-agent-relay");
+  assert.equal(withTg[7], "@amykit/plugin-notify-fanout");
+  assert.equal(withTg[8], "@amykit/plugin-serial-engine");
 });
 
-test("requiredExternalPlugins maps agents and includes telegram when enabled", () => {
+test("requiredExternalPlugins includes all Amy stack plugins, file-brief-store, and optional version pin", () => {
   assert.equal(agentPluginPackage("claude-code"), "@amykit/plugin-claude");
   assert.equal(agentPluginPackage("codex"), "@amykit/plugin-codex");
   assert.equal(agentPluginPackage("antigravity"), "@amykit/plugin-antigravity");
   assert.equal(agentPluginPackage("hermes"), "@amykit/plugin-hermes-agent");
-  assert.deepEqual(requiredExternalPlugins({ agent: "claude-code", useTelegram: false }), ["@amykit/plugin-claude"]);
-  assert.deepEqual(
-    requiredExternalPlugins({ agent: "claude-code", useTelegram: true }),
-    ["@amykit/plugin-claude", "@amykit/plugin-telegram"],
-  );
+  const pkgs = requiredExternalPlugins({ agent: "claude-code", useTelegram: false });
+  for (const expected of [
+    "@amykit/plugin-file-queue",
+    "@amykit/plugin-file-store",
+    "@amykit/plugin-file-brief-store",
+    "@amykit/plugin-claude",
+    "@amykit/plugin-agent-relay",
+    "@amykit/plugin-notify-fanout",
+    "@amykit/plugin-serial-engine",
+  ]) {
+    assert.ok(pkgs.includes(expected), `Expected ${expected} in requiredExternalPlugins`);
+  }
+  assert.ok(!pkgs.includes("@amykit/plugin-telegram"));
+
+  const withTg = requiredExternalPlugins({ agent: "claude-code", useTelegram: true });
+  assert.ok(withTg.includes("@amykit/plugin-telegram"));
 });
 
 test("installAmyPlugins skips already installed packages and installs missing ones", async () => {

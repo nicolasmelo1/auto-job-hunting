@@ -84,18 +84,43 @@ function inferCompanyName(url: string): string {
   return parsed.hostname.replace(/^(www|careers|jobs)\./i, "").split(".")[0] ?? parsed.hostname;
 }
 
-/** Replaces an existing 'career:' workflow block or appends it cleanly. */
+/** Replaces an existing managed or legacy 'career:' workflow block, always wrapping with markers. */
 export function upsertAmyConfig(existing: string, snippet: string): string {
-  if (!existing.trim()) return snippet;
   const marker = "# --- auto-job-hunting (managed by pnpm setup) ---";
   const endMarker = "# --- end auto-job-hunting ---";
   const wrapped = `${marker}\n${snippet.trimEnd()}\n${endMarker}\n`;
+  if (!existing.trim()) return wrapped;
+
   const startIdx = existing.indexOf(marker);
   const endIdx = existing.indexOf(endMarker);
   if (startIdx >= 0 && endIdx > startIdx) {
     return existing.slice(0, startIdx) + wrapped + existing.slice(endIdx + endMarker.length).replace(/^\r?\n/, "");
   }
-  return `${existing.trimEnd()}\n\n${wrapped}`;
+
+  const cleaned = stripUnmarkedCareerBlock(existing);
+  return cleaned ? `${cleaned}\n\n${wrapped}` : wrapped;
+}
+
+function stripUnmarkedCareerBlock(existing: string): string {
+  const lines = existing.replace(/\r\n?/g, "\n").split("\n");
+  const out: string[] = [];
+  let skipping = false;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!skipping && line === "workflows:" && lines[i + 1]?.startsWith("  career:")) {
+      skipping = true;
+      continue;
+    }
+    if (!skipping && line === "plugins:" && lines[i + 1]?.includes("@amykit/plugin-telegram")) {
+      skipping = true;
+      continue;
+    }
+    if (skipping && line.length > 0 && !/^\s/.test(line)) {
+      skipping = false;
+    }
+    if (!skipping) out.push(line);
+  }
+  return out.join("\n").trimEnd();
 }
 
 export function defaultDataDir(): string {
@@ -207,15 +232,37 @@ export function agentPluginPackage(agent: SetupAnswers["agent"]): string {
 }
 
 export function requiredExternalPlugins(answers: Pick<SetupAnswers, "agent" | "useTelegram">): string[] {
-  const packages = [agentPluginPackage(answers.agent)];
+  const packages = [
+    "@amykit/plugin-file-queue",
+    "@amykit/plugin-file-store",
+    "@amykit/plugin-file-brief-store",
+    agentPluginPackage(answers.agent),
+    "@amykit/plugin-agent-relay",
+    "@amykit/plugin-notify-fanout",
+    "@amykit/plugin-serial-engine",
+  ];
   if (answers.useTelegram) packages.push("@amykit/plugin-telegram");
   return packages;
+}
+
+function detectAmyCliVersion(): string | undefined {
+  try {
+    const output = execFileSync("amy", ["--version"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      shell: platform() === "win32",
+    });
+    return /\b(\d+\.\d+\.\d+)\b/.exec(output)?.[1];
+  } catch {
+    return undefined;
+  }
 }
 
 export async function installAmyPlugins(
   amyDir: string,
   packages: readonly string[],
   runner: (pluginsDir: string, missing: readonly string[]) => void = runNpmPluginInstall,
+  version?: string,
 ): Promise<{ installed: string[]; skipped: string[]; error?: string }> {
   const pluginsDir = join(amyDir, "plugins");
   await mkdir(pluginsDir, { recursive: true });
@@ -228,7 +275,7 @@ export async function installAmyPlugins(
     if (existsSync(installedPath)) {
       skipped.push(pkg);
     } else {
-      missing.push(pkg);
+      missing.push(version ? `${pkg}@${version}` : pkg);
     }
   }
   if (missing.length === 0) return { installed: [], skipped };
@@ -247,6 +294,7 @@ export async function installAmyPlugins(
 
 function runNpmPluginInstall(pluginsDir: string, missing: readonly string[]): void {
   execFileSync("npm", ["install", "--prefix", pluginsDir, "--no-audit", "--no-fund", ...missing], {
+    cwd: pluginsDir,
     stdio: "inherit",
     shell: platform() === "win32",
   });
@@ -256,14 +304,16 @@ export function renderAmyProfileSnippet(answers: SetupAnswers): string {
   const workflowPath = join(REPO_ROOT, "packages", "project", "src", "index.ts");
   const camofoxPath = join(REPO_ROOT, "plugins", "camofox-plugin", "src", "index.ts");
   const plugins = [
-    workflowPath,
     "@amykit/plugin-file-queue",
     "@amykit/plugin-file-store",
-    "@amykit/plugin-serial-engine",
-    agentPluginPackage(answers.agent),
+    ...(answers.useTelegram ? ["@amykit/plugin-telegram"] : []),
+    workflowPath,
     camofoxPath,
+    agentPluginPackage(answers.agent),
+    "@amykit/plugin-agent-relay",
+    "@amykit/plugin-notify-fanout",
+    "@amykit/plugin-serial-engine",
   ];
-  if (answers.useTelegram) plugins.push("@amykit/plugin-telegram");
 
   const lines = [
     "workflows:",
@@ -311,10 +361,11 @@ async function promptTelegramConfig(rl: ReturnType<typeof createInterface>) {
 async function finalizeAmyPluginsAndDoctor(
   amyDir: string,
   answers: Pick<SetupAnswers, "agent" | "useTelegram">,
-): Promise<void> {
+): Promise<boolean> {
   const externalPlugins = requiredExternalPlugins(answers);
-  console.log(`\nEnsuring Amy plugins are installed: ${externalPlugins.join(", ")}`);
-  const pluginResult = await installAmyPlugins(amyDir, externalPlugins);
+  const cliVersion = detectAmyCliVersion();
+  console.log(`\nEnsuring Amy plugins are installed (${cliVersion ?? "latest"}): ${externalPlugins.join(", ")}`);
+  const pluginResult = await installAmyPlugins(amyDir, externalPlugins, runNpmPluginInstall, cliVersion);
   if (pluginResult.installed.length > 0) {
     console.log(`Installed Amy plugins: ${pluginResult.installed.join(", ")}`);
   }
@@ -326,14 +377,23 @@ async function finalizeAmyPluginsAndDoctor(
     console.warn(`Install them manually with: npm install --prefix ${join(amyDir, "plugins")} ${externalPlugins.join(" ")}`);
   }
 
+  if (answers.useTelegram) {
+    console.log("\nTelegram setup reminder:");
+    console.log("  1. In @BotFather, enable Topics / Threaded Mode for your bot.");
+    console.log("  2. Open a private chat with your bot and send /start.");
+  }
+
   try {
     console.log("\nValidating profile with `amy --workflow career doctor`...");
     execFileSync("amy", ["--workflow", "career", "doctor"], {
       stdio: "inherit",
       shell: platform() === "win32",
     });
+    return !pluginResult.error;
   } catch {
-    console.warn("Note: `amy --workflow career doctor` reported issues above. Fix them before running `amy --workflow career run`.");
+    console.warn("\nSetup saved your files, but `amy --workflow career doctor` reported issues above.");
+    console.warn("Fix the reported items and re-run `amy --workflow career doctor` before running `amy --workflow career run`.");
+    return false;
   }
 }
 
@@ -402,9 +462,13 @@ async function runInteractive(): Promise<void> {
     await writeFile(amyConfigPath, upsertAmyConfig(existing, snippet), "utf8");
     console.log(`\nSaved 'career' profile in ${amyConfigPath}`);
 
-    await finalizeAmyPluginsAndDoctor(amyDir, { agent, useTelegram });
+    const doctorOk = await finalizeAmyPluginsAndDoctor(amyDir, { agent, useTelegram });
 
-    console.log(`\nDone! Your personal files live in ${dataDir} (outside git).`);
+    if (doctorOk) {
+      console.log(`\nDone! Your personal files live in ${dataDir} (outside git).`);
+    } else {
+      console.log(`\nSetup incomplete — resolve the doctor findings above. Your personal files live in ${dataDir}.`);
+    }
     if (addedCompanies > 0) {
       console.log(`Added ${addedCompanies} target company URL(s) to career-bank.yaml.`);
     }
