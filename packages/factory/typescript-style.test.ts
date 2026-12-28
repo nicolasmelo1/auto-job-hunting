@@ -12,8 +12,8 @@ test("shared TypeScript lint rejects unordered imports and cramped functions", (
     'export const collect = ()=>{return read();};',
   ].join("\n");
   const result = spawnSync("pnpm", [
-    "exec", "eslint", "--flag", "unstable_native_nodejs_ts_config",
-    "--config", "packages/config/eslint.config.ts",
+    "--filter", "project", "exec", "eslint", "--flag", "unstable_native_nodejs_ts_config",
+    "--config", "../../packages/config/eslint.config.ts",
     "--stdin", "--stdin-filename", "style-check.ts", "--format", "json",
   ], {
     cwd: fileURLToPath(new URL("../../", import.meta.url)),

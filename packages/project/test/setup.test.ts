@@ -72,26 +72,41 @@ test("addCompaniesToCareerBank appends URLs with inferred connectors and skips d
 
 test("parseDiscoverySelection accepts numbers, names, and defaults to ats-public-api", () => {
   assert.deepEqual(parseDiscoverySelection(""), ["ats-public-api"]);
-  assert.deepEqual(parseDiscoverySelection("1, 2, 3"), ["ats-public-api", "camofox", "firecrawl"]);
-  assert.deepEqual(parseDiscoverySelection("firecrawl, 1"), ["firecrawl", "ats-public-api"]);
+  assert.deepEqual(parseDiscoverySelection("1"), ["ats-public-api"]);
+  assert.deepEqual(parseDiscoverySelection("ats-public-api"), ["ats-public-api"]);
 });
 
-test("upsertAmyConfig wraps first write with markers, is idempotent, and migrates unmarked career block", () => {
-  const fresh = upsertAmyConfig("", "workflows:\n  career:\n    v: 1\n");
-  assert.match(fresh, /managed by pnpm setup/);
-  assert.match(fresh, /end auto-job-hunting/);
+test("upsertAmyConfig merges without duplicating root workflows or plugins keys across re-runs", () => {
+  const snippetWithTg = [
+    "workflows:",
+    "  career:",
+    "    workflow: new",
+    "",
+    "plugins:",
+    '  "@amykit/plugin-telegram":',
+    '    operator: "999"',
+    "",
+  ].join("\n");
 
-  const second = upsertAmyConfig(fresh, "workflows:\n  career:\n    v: 2\n");
-  assert.equal((second.match(/workflows:/g) ?? []).length, 1);
-  assert.match(second, /v: 2/);
-  assert.doesNotMatch(second, /v: 1/);
+  // Case (a): workflows with another profile before career
+  const caseA = "workflows:\n  other-wf:\n    workflow: keep\n  career:\n    workflow: old\n";
+  const a1 = upsertAmyConfig(caseA, snippetWithTg);
+  const a2 = upsertAmyConfig(a1, snippetWithTg);
+  assert.equal((a2.match(/^workflows:/gm) ?? []).length, 1);
+  assert.equal((a2.match(/^plugins:/gm) ?? []).length, 1);
+  assert.match(a2, /other-wf:/);
+  assert.match(a2, /workflow: new/);
+  assert.doesNotMatch(a2, /workflow: old/);
 
-  const unmarked = "other: true\n\nworkflows:\n  career:\n    workflow: old\n    settings:\n      dataDir: /old\n";
-  const migrated = upsertAmyConfig(unmarked, "workflows:\n  career:\n    workflow: new\n");
-  assert.match(migrated, /other: true/);
-  assert.equal((migrated.match(/workflows:/g) ?? []).length, 1);
-  assert.match(migrated, /workflow: new/);
-  assert.doesNotMatch(migrated, /workflow: old/);
+  // Case (b): workflows followed immediately by plugins
+  const caseB = "workflows:\n  career:\n    workflow: old\nplugins:\n  \"@amykit/plugin-other\":\n    enabled: true\n  \"@amykit/plugin-telegram\":\n    operator: \"111\"\n";
+  const b1 = upsertAmyConfig(caseB, snippetWithTg);
+  const b2 = upsertAmyConfig(b1, snippetWithTg);
+  assert.equal((b2.match(/^workflows:/gm) ?? []).length, 1);
+  assert.equal((b2.match(/^plugins:/gm) ?? []).length, 1);
+  assert.match(b2, /@amykit\/plugin-other/);
+  assert.match(b2, /operator: "999"/);
+  assert.doesNotMatch(b2, /operator: "111"/);
 });
 
 test("renderAmyProfileSnippet mounts full Amy plugin stack in required order with and without Telegram", () => {

@@ -164,6 +164,9 @@ test("distributes jobs round-robin across companies, fetches new jobs on second 
     assert.match(first.warnings[0]?.reason ?? "", /503/);
     assert.ok(requestedUrls.includes("https://boards-api.greenhouse.io/v1/boards/alpha/jobs?content=true"));
 
+    // Mark the first 2 NEW rows as DONE so the second run fetches the next 2 unseen jobs
+    const csvPath = join(dir, "market_research.csv");
+    await writeFile(csvPath, (await readFile(csvPath, "utf8")).replaceAll(",NEW,", ",DONE,"), "utf8");
     const second = await discoverJobsReport(dir, { limit: 2, fetchImpl: fakeFetch, minDelayMs: 0 });
     assert.equal(second.added, 2, "Second run should discover the next 2 unseen jobs instead of repeating the first 2");
 
@@ -217,8 +220,8 @@ test("E2E: setup -> market-profile -> discovery -> cheap prefilter -> CSV -> app
       const profile2 = await ensureMarketProfile(dir, s.location);
       assert.notEqual(profile2.cvSha256, profile1.cvSha256);
 
-      // Ambiguous locations are never silently dropped.
-      assert.equal(evaluateLocationFit("EMEA / Flexible", s.location).compatible, true);
+      // Ambiguous locations are marked REVIEW (not silently accepted as NEW and not dropped).
+      assert.equal(evaluateLocationFit("EMEA / Flexible", s.location).verdict, "review");
 
       const fakeFetch: typeof fetch = async () => new Response(JSON.stringify({ jobs: s.jobs }), { status: 200 });
       const report = await discoverJobsReport(dir, {
@@ -237,5 +240,70 @@ test("E2E: setup -> market-profile -> discovery -> cheap prefilter -> CSV -> app
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+});
+
+test("acceptance: rejects empty/template CV, filters 100 bad before 5 good, enforces single fetch across 100 discover calls, and rejects foreign locations", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "career-acceptance-"));
+  try {
+    await initializeDataDir(dir);
+    // 1. Placeholder template CV is rejected before discovery
+    await assert.rejects(() => ensureMarketProfile(dir, "Lisbon, Portugal"), /placeholder template/i);
+
+    // Image-only / empty CV is rejected
+    await writeFile(join(dir, "master-resume", "base-resume-current.md"), "   \n");
+    await assert.rejects(() => ensureMarketProfile(dir, "Lisbon, Portugal"), /extract enough text/i);
+
+    // Valid CV
+    await writeFile(
+      join(dir, "master-resume", "base-resume-current.md"),
+      "# Ana Costa\nSenior Backend Engineer | Lisbon, Portugal\nTypeScript, Node.js, PostgreSQL, distributed systems, microservices.",
+    );
+    const profile = await ensureMarketProfile(dir, "Lisbon, Portugal");
+
+    // 5. Location checks for Portugal candidate
+    assert.equal(evaluateLocationFit("Remote, US", "Lisbon, Portugal").verdict, "reject");
+    assert.equal(evaluateLocationFit("Remote - United States", "Lisbon, Portugal").verdict, "reject");
+    assert.equal(evaluateLocationFit("San Francisco, CA", "Lisbon, Portugal").verdict, "reject");
+    assert.equal(evaluateLocationFit("London", "Lisbon, Portugal").verdict, "reject");
+    assert.equal(evaluateLocationFit("EMEA", "Lisbon, Portugal").verdict, "review");
+
+    // 2 & 3. 100 incompatible jobs before 5 compatible jobs + 100 discover() calls -> 1 fetch, 5 selected
+    await addCompaniesToCareerBank(dir, "https://jobs.ashbyhq.com/bigco");
+    const badJobs = Array.from({ length: 100 }, (_, i) => ({
+      title: `Account Executive ${i}`,
+      jobUrl: `https://jobs.ashbyhq.com/bigco/bad-${i}`,
+      descriptionPlain: "Enterprise quota sales",
+      location: "Lisbon, Portugal",
+    }));
+    const goodJobs = Array.from({ length: 5 }, (_, i) => ({
+      title: `Senior Backend Engineer ${i}`,
+      jobUrl: `https://jobs.ashbyhq.com/bigco/good-${i}`,
+      descriptionPlain: "Build TypeScript, Node.js, and PostgreSQL microservices",
+      location: "Lisbon, Portugal",
+    }));
+
+    let fetchCount = 0;
+    const fakeFetch: typeof fetch = async () => {
+      fetchCount += 1;
+      return new Response(JSON.stringify({ jobs: [...badJobs, ...goodJobs] }), { status: 200 });
+    };
+
+    let lastIds: string[] = [];
+    for (let call = 0; call < 100; call += 1) {
+      const report = await discoverJobsReport(dir, {
+        limit: 5,
+        minDelayMs: 0,
+        minIntervalMs: 900_000,
+        nowMs: 1_700_000_000_000 + call * 1000,
+        fetchImpl: fakeFetch,
+        filterJob: (job) => prefilterJob(job, profile),
+      });
+      lastIds = report.ids;
+    }
+    assert.equal(fetchCount, 1, "100 discover() calls in the same run must trigger only 1 network fetch");
+    assert.equal(lastIds.length, 5, "Must select all 5 compatible jobs even after 100 incompatible ones");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

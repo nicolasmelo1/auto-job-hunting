@@ -28,6 +28,7 @@ const configSchema = {
   baseResume: { type: "string", description: "Currículo base Markdown ou PDF, relativo ao dataDir ou absoluto.", default: currentBase },
   discoverySources: { type: "string[]", description: "Fontes de descoberta de vagas.", default: ["ats-public-api"] },
   maxJobsPerRun: { type: "number", description: "Máximo de vagas descobertas automaticamente por execução.", default: 5 },
+  minDiscoveryIntervalMs: { type: "number", description: "Intervalo mínimo (ms) entre coletas automáticas de vagas.", default: 900_000 },
   discoverOnly: { type: "boolean", description: "Quando true, apenas descobre e registra vagas no CSV sem preparar currículos.", default: false },
   "policy.maxRevisions": { type: "number", description: "Máximo de revisões automáticas após a primeira prova.", default: policy.maxRevisions },
 } satisfies ConfigSchema;
@@ -89,11 +90,14 @@ export const plugin = defineWorkflow({
   async discover({ config, ctx, ports: { queue, store } }) {
     const dataDir = resolveDataDir(config);
     let entries = config.applications;
-    if (entries.length === 0) {
+    if (entries.length === 0 && await optionalFile(join(dataDir, "career-bank.yaml"))) {
       const profile = await ensureMarketProfile(dataDir, config.candidateLocation, config.baseResume);
       const report = await discoverJobsReport(dataDir, {
         sources: config.discoverySources,
         limit: config.maxJobsPerRun,
+        minIntervalMs: config.minDiscoveryIntervalMs,
+        minDelayMs: 500,
+        nowMs: ctx.now().getTime(),
         filterJob: (job) => prefilterJob(job, profile),
       });
       for (const warning of report.warnings) {
