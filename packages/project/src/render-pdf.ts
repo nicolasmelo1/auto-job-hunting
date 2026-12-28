@@ -46,44 +46,41 @@ function extractCareerSettingsLines(raw: string): string[] {
   return out;
 }
 
+type ResumeDefaults = { template?: TemplateName; sectionOrder?: string[]; maxPages?: number };
+
+function applyResumeSettingLine(state: ResumeDefaults, key: string, rawVal: string): boolean {
+  const val = stripYamlComment(rawVal);
+  if (key === "resumeTemplate" && val) state.template = validateTemplate(unquote(val));
+  if (key === "maxPages" && val) state.maxPages = validateMaxPages(val);
+  if (key !== "resumeSections") return false;
+  if (val.startsWith("[") && val.endsWith("]")) {
+    state.sectionOrder = val.slice(1, -1).split(",").map(unquote).filter(Boolean);
+    return false;
+  }
+  return !val;
+}
+
 /** Reads resume options exclusively from workflows.career.settings in AMY_HOME/config.yaml. */
 export async function readAmyResumeDefaults(
   amyHome = process.env.AMY_HOME?.trim() || join(homedir(), ".amy"),
-): Promise<{ template?: TemplateName; sectionOrder?: string[]; maxPages?: number }> {
+): Promise<ResumeDefaults> {
   const configPath = join(amyHome, "config.yaml");
   if (!existsSync(configPath)) return {};
   const raw = await readFile(configPath, "utf8").catch(() => "");
-  const settingsLines = extractCareerSettingsLines(raw);
-
-  let template: TemplateName | undefined;
-  let maxPages: number | undefined;
-  let sectionOrder: string[] | undefined;
+  const state: ResumeDefaults = {};
   let readingSectionsList = false;
 
-  for (const line of settingsLines) {
+  for (const line of extractCareerSettingsLines(raw)) {
     const trimmed = line.trim();
-    if (readingSectionsList) {
-      if (trimmed.startsWith("- ")) {
-        sectionOrder = [...(sectionOrder ?? []), unquote(trimmed.slice(2))].filter(Boolean);
-        continue;
-      }
-      readingSectionsList = false;
+    if (readingSectionsList && trimmed.startsWith("- ")) {
+      state.sectionOrder = [...(state.sectionOrder ?? []), unquote(trimmed.slice(2))].filter(Boolean);
+      continue;
     }
+    readingSectionsList = false;
     const kv = /^([a-zA-Z0-9_]+):\s*(.*)$/.exec(trimmed);
-    if (!kv) continue;
-    const [, key, rawVal] = kv;
-    const val = stripYamlComment(rawVal);
-    if (key === "resumeTemplate" && val) template = validateTemplate(unquote(val));
-    if (key === "maxPages" && val) maxPages = validateMaxPages(val);
-    if (key === "resumeSections") {
-      if (val.startsWith("[") && val.endsWith("]")) {
-        sectionOrder = val.slice(1, -1).split(",").map(unquote).filter(Boolean);
-      } else if (!val) {
-        readingSectionsList = true;
-      }
-    }
+    if (kv) readingSectionsList = applyResumeSettingLine(state, kv[1], kv[2]);
   }
-  return { template, sectionOrder, maxPages };
+  return state;
 }
 
 function validateTemplate(raw: string): TemplateName {
