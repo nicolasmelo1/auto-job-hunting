@@ -343,14 +343,22 @@ export function renderAmyProfileSnippet(answers: SetupAnswers): string {
     "      maxJobsPerRun: 5",
     "      applications: []",
   ];
+  const pluginConfigLines: string[] = [];
+  if (answers.agent === "claude-code") {
+    pluginConfigLines.push(
+      '  "@amykit/plugin-claude":',
+      '    permissionMode: "auto"',
+    );
+  }
   if (answers.useTelegram) {
-    lines.push(
-      "",
-      "plugins:",
+    pluginConfigLines.push(
       '  "@amykit/plugin-telegram":',
       `    operator: ${JSON.stringify(answers.telegramOperatorId ?? "YOUR_NUMERIC_TELEGRAM_ID")}`,
       "    topics: true",
     );
+  }
+  if (pluginConfigLines.length > 0) {
+    lines.push("", "plugins:", ...pluginConfigLines);
   }
   return lines.join("\n") + "\n";
 }

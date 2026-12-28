@@ -221,7 +221,7 @@ test("E2E: setup -> market-profile -> discovery -> cheap prefilter -> CSV -> app
       assert.notEqual(profile2.cvSha256, profile1.cvSha256);
 
       // Ambiguous locations are marked REVIEW (not silently accepted as NEW and not dropped).
-      assert.equal(evaluateLocationFit("EMEA / Flexible", s.location).verdict, "review");
+      assert.equal(evaluateLocationFit("Flexible Timezones", s.location).verdict, "review");
 
       const fakeFetch: typeof fetch = async () => new Response(JSON.stringify({ jobs: s.jobs }), { status: 200 });
       const report = await discoverJobsReport(dir, {
@@ -264,9 +264,29 @@ test("acceptance: rejects empty/template CV, filters 100 bad before 5 good, enfo
     // 5. Location checks for Portugal candidate
     assert.equal(evaluateLocationFit("Remote, US", "Lisbon, Portugal").verdict, "reject");
     assert.equal(evaluateLocationFit("Remote - United States", "Lisbon, Portugal").verdict, "reject");
+    assert.equal(evaluateLocationFit("Remote - US or Europe", "Lisbon, Portugal").verdict, "ok");
     assert.equal(evaluateLocationFit("San Francisco, CA", "Lisbon, Portugal").verdict, "reject");
     assert.equal(evaluateLocationFit("London", "Lisbon, Portugal").verdict, "reject");
-    assert.equal(evaluateLocationFit("EMEA", "Lisbon, Portugal").verdict, "review");
+    assert.equal(evaluateLocationFit("EMEA", "Lisbon, Portugal").verdict, "ok");
+    assert.equal(evaluateLocationFit("Flexible Timezones", "Lisbon, Portugal").verdict, "review");
+
+    // Role weighting: name/email excluded from roleTerms and Product Manager outscores Engineering Manager for a PM
+    const pmDir = await mkdtemp(join(tmpdir(), "career-pm-"));
+    try {
+      await initializeDataDir(pmDir);
+      await writeFile(
+        join(pmDir, "master-resume", "base-resume-current.md"),
+        "# Joao Pereira\nProduct Manager | joao@example.com | Lisbon, Portugal\nProduct discovery, roadmap, prioritization, experimentation, SaaS metrics.",
+      );
+      const pmProfile = await ensureMarketProfile(pmDir, "Lisbon, Portugal");
+      assert.ok(!pmProfile.roleTerms.includes("joao"));
+      assert.ok(!pmProfile.roleTerms.includes("pereira"));
+      const pmScore = prefilterJob({ company: "X", role: "Product Manager", url: "https://x/1", description: "Own roadmap and discovery", location: "Lisbon, Portugal" }, pmProfile).score;
+      const emScore = prefilterJob({ company: "X", role: "Engineering Manager", url: "https://x/2", description: "Lead engineering teams", location: "Lisbon, Portugal" }, pmProfile).score;
+      assert.ok(pmScore > emScore + 4, `Expected Product Manager (${pmScore}) to clearly outscore Engineering Manager (${emScore})`);
+    } finally {
+      await rm(pmDir, { recursive: true, force: true });
+    }
 
     // 2 & 3. 100 incompatible jobs before 5 compatible jobs + 100 discover() calls -> 1 fetch, 5 selected
     await addCompaniesToCareerBank(dir, "https://jobs.ashbyhq.com/bigco");

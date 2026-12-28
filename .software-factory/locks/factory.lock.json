@@ -29,10 +29,10 @@
     "packages/factory/typescript-style.test.ts": "d521f248f083361f47ee61ae810ff76eb4279ae1c3555da0093770eb46be38f6",
     "packages/factory/workspace-evidence.ts": "77d45e8e164931ac9c94c5d79e4142352a7bec50c3dd55380834808df5c5eb36",
     "packages/project/test/ashby.test.ts": "fb56ec0cec7157aab973efd7ef6f6c12d86ac05d70a6b8965703bb9a83ddf3e8",
-    "packages/project/test/discovery.test.ts": "33385869a1e66369ba431d0cc3cd079838986c003e7f7aabd75da8fc6121a3db",
+    "packages/project/test/discovery.test.ts": "7c6b8373608dbcd5128375cf9d68ac42489db4bdfac22b5ae7d137862ac64774",
     "packages/project/test/pdf.test.ts": "66c7b49e74deb988c3778e75d5423b8a123fd0105987032ad5705a8d471cfef2",
     "packages/project/test/questions.test.ts": "8c158f35c8e50ebb1bf81d465b3222cce8538a4885850fe4646b9c24fc978936",
-    "packages/project/test/setup.test.ts": "436f811dc30dbd54f7ab9e535c344a70abed3b544dbfe28ed933533bd0fa77c6",
+    "packages/project/test/setup.test.ts": "7a972f322b2d87f77c05e708681d576efcd2a5dbb885e2584633d7e1d2fb1d39",
     "packages/project/test/workflow.test.ts": "be0dd42c05008f376b1597ecea07a5ab7cf2fa43b024913db31b181c5c5d9f2b",
     "plugins/camofox-plugin/test/browser.e2e.test.ts": "fa1759c4e532ba90606bf0a4c5d29f5aa1f474f2e402fcf6efd4c83d4eef3b17"
   }
