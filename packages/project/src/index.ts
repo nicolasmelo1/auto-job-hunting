@@ -3,7 +3,7 @@ import {
   unitOf,
 } from "@amykit/core";
 import { type ApplicationRecord, type Observation, before, decide, finalApplicationStates, policy, recheckStates, workflowSteps } from "./decide.ts";
-import { type Clarification, confirmedAnswers, escalationReply, postQuestions, reviseResume, sendAsIs } from "./clarification.ts";
+import { type Clarification, buildApplicationSummary, confirmedAnswers, escalationReply, postQuestions, reviseResume, sendAsIs } from "./clarification.ts";
 import { type PostingStatus, ashbyAvailability, ashbyPostingStatus, isAshbyPosting } from "./ashby.ts";
 import { type Proof, digest, fileDigest, optionalFile, proofMatches, readFeedback, sealReview } from "./artifacts.ts";
 import { alreadySubmitted, archiveProfileResumes, currentBase, seedCurrentBase, snapshotBaseline } from "./profile.ts";
@@ -206,6 +206,13 @@ export const plugin = defineWorkflow({
       const text = await resumeScoreCaption(directory, proof.reportSha256);
       if (!await proofMatches(directory, proof)) return;
       await chat.post(thread, { text, files: [join(directory, "resume.pdf")] });
+      const summary = await buildApplicationSummary(directory);
+      if (summary) {
+        await chat.post(thread, {
+          text: summary.text,
+          ...(summary.files.length > 0 ? { files: summary.files } : {}),
+        });
+      }
       work.outcomes.deliveredReportSha256 = proof.reportSha256;
     },
     async "run-step"(scope, work, effect) {
