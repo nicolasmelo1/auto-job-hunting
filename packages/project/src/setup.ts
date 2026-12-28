@@ -159,7 +159,7 @@ export async function initializeDataDir(dataDir: string): Promise<void> {
   );
   await writeIfMissing(
     join(dataDir, "market_research.csv"),
-    "research_id,company,role,url,content_hash,status,discovered_at\n",
+    "research_id,company,title,url,content_hash,status,discovered_at\n",
   );
   await writeIfMissing(
     join(dataDir, "applications.md"),
@@ -197,11 +197,72 @@ export async function saveAmyEnvVar(amyDir: string, key: string, value: string):
   return envPath;
 }
 
+export function agentPluginPackage(agent: SetupAnswers["agent"]): string {
+  switch (agent) {
+    case "claude-code": return "@amykit/plugin-claude";
+    case "codex": return "@amykit/plugin-codex";
+    case "antigravity": return "@amykit/plugin-antigravity";
+    case "hermes": return "@amykit/plugin-hermes-agent";
+  }
+}
+
+export function requiredExternalPlugins(answers: Pick<SetupAnswers, "agent" | "useTelegram">): string[] {
+  const packages = [agentPluginPackage(answers.agent)];
+  if (answers.useTelegram) packages.push("@amykit/plugin-telegram");
+  return packages;
+}
+
+export async function installAmyPlugins(
+  amyDir: string,
+  packages: readonly string[],
+  runner: (pluginsDir: string, missing: readonly string[]) => void = runNpmPluginInstall,
+): Promise<{ installed: string[]; skipped: string[]; error?: string }> {
+  const pluginsDir = join(amyDir, "plugins");
+  await mkdir(pluginsDir, { recursive: true });
+  await writeIfMissing(join(pluginsDir, "package.json"), '{\n  "private": true\n}\n');
+
+  const skipped: string[] = [];
+  const missing: string[] = [];
+  for (const pkg of packages) {
+    const installedPath = join(pluginsDir, "node_modules", ...pkg.split("/"), "package.json");
+    if (existsSync(installedPath)) {
+      skipped.push(pkg);
+    } else {
+      missing.push(pkg);
+    }
+  }
+  if (missing.length === 0) return { installed: [], skipped };
+
+  try {
+    runner(pluginsDir, missing);
+    return { installed: missing, skipped };
+  } catch (error) {
+    return {
+      installed: [],
+      skipped,
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
+function runNpmPluginInstall(pluginsDir: string, missing: readonly string[]): void {
+  execFileSync("npm", ["install", "--prefix", pluginsDir, "--no-audit", "--no-fund", ...missing], {
+    stdio: "inherit",
+    shell: platform() === "win32",
+  });
+}
+
 export function renderAmyProfileSnippet(answers: SetupAnswers): string {
   const workflowPath = join(REPO_ROOT, "packages", "project", "src", "index.ts");
   const camofoxPath = join(REPO_ROOT, "plugins", "camofox-plugin", "src", "index.ts");
-  const plugins = [camofoxPath];
-  if (answers.agent === "codex") plugins.push("@amykit/plugin-codex");
+  const plugins = [
+    workflowPath,
+    "@amykit/plugin-file-queue",
+    "@amykit/plugin-file-store",
+    "@amykit/plugin-serial-engine",
+    agentPluginPackage(answers.agent),
+    camofoxPath,
+  ];
   if (answers.useTelegram) plugins.push("@amykit/plugin-telegram");
 
   const lines = [
@@ -216,6 +277,7 @@ export function renderAmyProfileSnippet(answers: SetupAnswers): string {
     ...(answers.baseResume ? [`      baseResume: ${JSON.stringify(answers.baseResume)}`] : []),
     `      candidateLocation: ${JSON.stringify(answers.candidateLocation)}`,
     `      discoverySources: ${JSON.stringify(answers.discoverySources)}`,
+    "      maxJobsPerRun: 5",
     "      applications: []",
   ];
   if (answers.useTelegram) {
@@ -310,6 +372,30 @@ async function runInteractive(): Promise<void> {
     const existing = existsSync(amyConfigPath) ? await readFile(amyConfigPath, "utf8") : "";
     await writeFile(amyConfigPath, upsertAmyConfig(existing, snippet), "utf8");
     console.log(`\nSaved 'career' profile in ${amyConfigPath}`);
+
+    const externalPlugins = requiredExternalPlugins({ agent, useTelegram });
+    console.log(`\nEnsuring Amy plugins are installed: ${externalPlugins.join(", ")}`);
+    const pluginResult = await installAmyPlugins(amyDir, externalPlugins);
+    if (pluginResult.installed.length > 0) {
+      console.log(`Installed Amy plugins: ${pluginResult.installed.join(", ")}`);
+    }
+    if (pluginResult.skipped.length > 0) {
+      console.log(`Already installed: ${pluginResult.skipped.join(", ")}`);
+    }
+    if (pluginResult.error) {
+      console.warn(`\nWarning: failed to install Amy plugins automatically (${pluginResult.error}).`);
+      console.warn(`Install them manually with: npm install --prefix ${join(amyDir, "plugins")} ${externalPlugins.join(" ")}`);
+    }
+
+    try {
+      console.log("\nValidating profile with `amy --workflow career doctor`...");
+      execFileSync("amy", ["--workflow", "career", "doctor"], {
+        stdio: "inherit",
+        shell: platform() === "win32",
+      });
+    } catch {
+      console.warn("Note: `amy --workflow career doctor` reported issues above. Fix them before running `amy --workflow career run`.");
+    }
 
     console.log(`\nDone! Your personal files live in ${dataDir} (outside git).`);
     if (addedCompanies > 0) {

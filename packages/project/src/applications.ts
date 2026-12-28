@@ -8,12 +8,11 @@ export const applicationSlug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 type Listing = { id: string; company: string; title: string; url: string };
 type Selection = { slug: string; listing?: Listing };
 
-export async function selectedApplications(repository: string, entries: readonly string[]): Promise<Selection[]> {
+export async function selectedApplications(dataDir: string, entries: readonly string[]): Promise<Selection[]> {
   if (!entries.some((entry) => researchId.test(entry))) return entries.map((slug) => ({ slug }));
-  if (!isAbsolute(repository)) throw new Error("Configure o caminho absoluto do checkout.");
-  const root = join(repository, "career-search");
-  const existing = await existingApplications(join(root, "applications"), new Set(entries));
-  const rows = parseCsv(await readFile(join(root, "market_research.csv"), "utf8"));
+  if (!isAbsolute(dataDir)) throw new Error("Configure um diretório absoluto de dados (dataDir ou repository).");
+  const existing = await existingApplications(join(dataDir, "applications"), new Set(entries));
+  const rows = parseCsv(await readFile(join(dataDir, "market_research.csv"), "utf8"));
   return entries.map((entry) => selectApplication(entry, existing, rows));
 }
 
@@ -36,8 +35,11 @@ function selectApplication(entry: string, existing: ReadonlyMap<string, string>,
   const [headers, ...data] = rows;
   const matches = data.filter((row) => row[headers.indexOf("research_id")] === entry);
   if (matches.length !== 1) throw new Error(`Esperava uma única linha para ${entry} em market_research.csv.`);
-  const value = (column: string) => matches[0][headers.indexOf(column)]?.trim() ?? "";
-  const listing = { id: entry, company: value("company"), title: value("title"), url: value("url") };
+  const value = (column: string) => {
+    const idx = headers.indexOf(column);
+    return idx >= 0 ? (matches[0][idx]?.trim() ?? "") : "";
+  };
+  const listing = { id: entry, company: value("company"), title: value("title") || value("role"), url: value("url") };
   validateListing(listing);
   const saved = existing.get(entry);
   if (saved) return { slug: saved };
@@ -68,9 +70,9 @@ function parseCsv(source: string): string[][] {
   return rows;
 }
 
-export async function prepareApplication(repository: string, { slug, listing }: Selection): Promise<void> {
+export async function prepareApplication(dataDir: string, { slug, listing }: Selection): Promise<void> {
   if (!listing) return;
-  const directory = join(repository, "career-search", "applications", slug);
+  const directory = join(dataDir, "applications", slug);
   await mkdir(directory, { recursive: true });
   const readme = join(directory, "README.md");
   const temporary = join(directory, `.${randomUUID()}.tmp`);

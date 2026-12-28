@@ -3,6 +3,7 @@
     ".software-factory/mutations/**"
   ],
   "ignoreBinaries": [
+    "amy",
     "sf"
   ],
   "workspaces": {
