@@ -31,6 +31,9 @@ const configSchema = {
   maxJobsPerRun: { type: "number", description: "Máximo de vagas descobertas automaticamente por execução.", default: 5 },
   minDiscoveryIntervalMs: { type: "number", description: "Intervalo mínimo (ms) entre coletas automáticas de vagas.", default: 900_000 },
   discoverOnly: { type: "boolean", description: "Quando true, apenas descobre e registra vagas no CSV sem preparar currículos.", default: false },
+  resumeTemplate: { type: "string", description: "Modelo visual do CV (classic, modern ou compact).", default: "classic" },
+  resumeSections: { type: "string[]", description: "Ordem opcional das seções do CV (ex: [Summary, Experience, Skills, Education]).", default: [] },
+  maxPages: { type: "number", description: "Número máximo de páginas do CV gerado (padrão: 1).", default: 1 },
   "policy.maxRevisions": { type: "number", description: "Máximo de revisões automáticas após a primeira prova.", default: policy.maxRevisions },
 } satisfies ConfigSchema;
 
@@ -137,7 +140,7 @@ export const plugin = defineWorkflow({
       ...await observeClarification(directory, record, ports.conversation),
       ...review,
       ...await observeEscalation(directory, record, ports.conversation),
-      resumeDeliveryPending: ports.conversation?.uploads === true && review.proofValid
+      resumeDeliveryPending: Boolean(ports.conversation) && review.proofValid
         && record.deliveredReportSha256 !== record.proof?.reportSha256,
     };
   },
@@ -201,16 +204,23 @@ export const plugin = defineWorkflow({
         work.outcomes.escalation = await deliverEscalation(chat, directory, id, scope.ctx.now());
         return;
       }
-      if (!chat?.uploads || !proof) return;
+      if (!chat || !proof) return;
       const thread = await chat.open(id, `Candidatura · ${id}`);
-      const text = await resumeScoreCaption(directory, proof.reportSha256);
+      const caption = await resumeScoreCaption(directory, proof.reportSha256);
       if (!await proofMatches(directory, proof)) return;
-      await chat.post(thread, { text, files: [join(directory, "resume.pdf")] });
+      const pdfPath = join(directory, "resume.pdf");
+      if (chat.uploads) {
+        await chat.post(thread, { text: caption, files: [pdfPath] });
+      } else {
+        await chat.post(thread, {
+          text: `${caption}\n\nPDF pronto em: ${pdfPath}\nRevise o currículo e aprove para seguir.`,
+        });
+      }
       const summary = await buildApplicationSummary(directory);
       if (summary) {
         await chat.post(thread, {
           text: summary.text,
-          ...(summary.files.length > 0 ? { files: summary.files } : {}),
+          ...(chat.uploads && summary.files.length > 0 ? { files: summary.files } : {}),
         });
       }
       work.outcomes.deliveredReportSha256 = proof.reportSha256;
@@ -587,7 +597,7 @@ async function prepareClarification(scope: Scope, work: Work): Promise<void> {
     await writeFile(join(directory, "escalation-answers.md"), work.record.escalationAnswers + "\n");
   }
   if (chatAnswers) await writeFile(join(directory, "candidate-answers.md"), chatAnswers + "\n", { flag: "wx" });
-  await seedCurrentBase(resolveDataDir(scope.config));
+  await seedCurrentBase(resolveDataDir(scope.config), scope.config.baseResume);
   await archiveProfileResumes(resolveDataDir(scope.config));
 }
 
