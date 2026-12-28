@@ -45,7 +45,32 @@ const KNOWN_GEO_REGIONS: readonly { pattern: RegExp; canonical: string }[] = [
   { pattern: /\b(?:singapore)\b/i, canonical: "singapore" },
   { pattern: /\b(?:poland|warsaw|krakow)\b/i, canonical: "poland" },
   { pattern: /\b(?:sweden|stockholm)\b/i, canonical: "sweden" },
+  { pattern: /\b(?:europe|eu|emea)\b/i, canonical: "europe" },
+  { pattern: /\b(?:latam|latin america|south america)\b/i, canonical: "latam" },
+  { pattern: /\b(?:north america)\b/i, canonical: "north america" },
+  { pattern: /\b(?:apac|asia pacific)\b/i, canonical: "apac" },
 ];
+
+const COUNTRY_TO_BLOCS: Readonly<Record<string, readonly string[]>> = {
+  portugal: ["europe"],
+  spain: ["europe"],
+  france: ["europe"],
+  germany: ["europe"],
+  netherlands: ["europe"],
+  ireland: ["europe"],
+  poland: ["europe"],
+  sweden: ["europe"],
+  "united kingdom": ["europe"],
+  "united states": ["north america"],
+  canada: ["north america"],
+  brazil: ["latam"],
+  japan: ["apac"],
+  singapore: ["apac"],
+  india: ["apac"],
+  australia: ["apac"],
+};
+
+const GENERIC_LEVEL_TERMS = new Set(["manager", "lead", "senior", "staff", "principal", "director", "junior", "intern", "head", "chief", "associate"]);
 
 /** Validates extracted CV text and rejects image-only PDFs or untouched template files. */
 function validateCvText(text: string): void {
@@ -90,9 +115,13 @@ async function readCandidateCv(
   return undefined;
 }
 
-function extractProfileKeywords(cvText: string): { keywords: string[]; roleTerms: string[] } {
+function extractProfileKeywords(cvText: string, candidateLocation: string): { keywords: string[]; roleTerms: string[] } {
+  const cleanedText = cvText.replace(/\S+@\S+/g, " ").replace(/https?:\/\/\S+/gi, " ");
+  const locationParts = new Set(
+    candidateLocation.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().split(/[,\s/-]+/).filter((p) => p.length >= 2),
+  );
   const counts = new Map<string, number>();
-  const normalized = cvText.normalize("NFKC").toLowerCase();
+  const normalized = cleanedText.normalize("NFKC").toLowerCase();
   for (const match of normalized.matchAll(/[\p{L}\p{N}][\p{L}\p{N}+#.-]{2,}/gu)) {
     const token = match[0].replace(/^\.+|\.+$/g, "");
     if (token.length < 3 || /^\d+$/.test(token) || STOP_WORDS.has(token)) continue;
@@ -103,9 +132,10 @@ function extractProfileKeywords(cvText: string): { keywords: string[]; roleTerms
     .slice(0, 40)
     .map(([token]) => token);
 
-  const headerLines = cvText.split(/\r?\n/).slice(0, 5).join(" ").normalize("NFKC").toLowerCase();
+  // Skip the first heading line (# Candidate Name) and strip emails/URLs/location to extract role terms.
+  const headerLines = cleanedText.split(/\r?\n/).slice(1, 5).join(" ").normalize("NFKC").toLowerCase();
   const roleTerms = [...new Set(
-    (headerLines.match(/[\p{L}][\p{L}-]{2,}/gu) ?? []).filter((t) => !STOP_WORDS.has(t)),
+    (headerLines.match(/[\p{L}][\p{L}-]{2,}/gu) ?? []).filter((t) => !STOP_WORDS.has(t) && !locationParts.has(t)),
   )].slice(0, 12);
 
   return { keywords, roleTerms };
@@ -135,7 +165,7 @@ export async function ensureMarketProfile(
     if (keywords.length > 0) return { cvSha256: cv.sha256, keywords, roleTerms, candidateLocation };
   }
 
-  const { keywords, roleTerms } = extractProfileKeywords(cv.text);
+  const { keywords, roleTerms } = extractProfileKeywords(cv.text, candidateLocation);
   if (keywords.length === 0) {
     throw new Error("Could not extract any profile keywords from your CV. Check that it contains readable text.");
   }
@@ -153,11 +183,16 @@ export async function ensureMarketProfile(
   return { cvSha256: cv.sha256, keywords, roleTerms, candidateLocation };
 }
 
-function detectKnownRegions(text: string): Set<string> {
+function detectKnownRegions(text: string, expandBlocs = false): Set<string> {
   const normalized = text.normalize("NFKD").replace(/\p{M}/gu, "");
   const found = new Set<string>();
   for (const { pattern, canonical } of KNOWN_GEO_REGIONS) {
-    if (pattern.test(normalized)) found.add(canonical);
+    if (pattern.test(normalized)) {
+      found.add(canonical);
+      if (expandBlocs) {
+        for (const bloc of COUNTRY_TO_BLOCS[canonical] ?? []) found.add(bloc);
+      }
+    }
   }
   return found;
 }
@@ -178,8 +213,8 @@ export function evaluateLocationFit(
     return { verdict: "ok", reason: `location-match(${loc})` };
   }
 
-  const jobRegions = detectKnownRegions(loc);
-  const candRegions = detectKnownRegions(cand);
+  const jobRegions = detectKnownRegions(loc, false);
+  const candRegions = detectKnownRegions(cand, true);
   if (jobRegions.size > 0) {
     const overlap = [...jobRegions].some((r) => candRegions.has(r));
     if (overlap) return { verdict: "ok", reason: `location-region-match(${loc})` };
@@ -217,8 +252,9 @@ export function prefilterJob(
   const matched: string[] = [];
 
   for (const kw of profile.keywords) {
+    const titleWeight = GENERIC_LEVEL_TERMS.has(kw) ? 1 : 3;
     if (matchesWholeWord(titleText, kw)) {
-      score += 3;
+      score += titleWeight;
       matched.push(kw);
     } else if (matchesWholeWord(descText, kw)) {
       score += 1;
@@ -226,7 +262,9 @@ export function prefilterJob(
     }
   }
   for (const roleTerm of profile.roleTerms) {
-    if (matchesWholeWord(titleText, roleTerm)) score += 2;
+    if (matchesWholeWord(titleText, roleTerm)) {
+      score += GENERIC_LEVEL_TERMS.has(roleTerm) ? 1 : 4;
+    }
   }
 
   if (score < 2) {

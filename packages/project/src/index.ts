@@ -617,10 +617,11 @@ async function ask(scope: Scope, work: Work, step: Step, note = "", allowed?: re
   const responses = allowed ?? task.response;
   const directory = work.observation.directory;
   const prompt = renderStepPrompt(step, resolveDataDir(scope.config));
+  const workCwd = scope.config.dataDir?.trim() ? resolveDataDir(scope.config) : scope.config.repository;
   const reply = await scope.ports.agent.ask(
     `Candidatura: ${directory}\n${prompt}\n${note}\nMantenha os demais arquivos do checkout intactos.
 Na última linha da resposta, escreva RESULT: seguido de um destes valores: ${responses.join(", ")}.`,
-    scope.config.repository,
+    workCwd,
     { workId: work.record.id, step },
   );
   if (reply.run.outcome === "rate-limited") {

@@ -115,13 +115,15 @@ test("renderAmyProfileSnippet mounts full Amy plugin stack in required order wit
     return block.split("\n").map((line) => JSON.parse(line.trim().replace(/^- /, "")) as string);
   };
 
-  const withoutTg = extractPlugins(renderAmyProfileSnippet({
+  const snippetWithoutTg = renderAmyProfileSnippet({
     dataDir: "/tmp/.career",
     candidateLocation: "Remote",
     agent: "claude-code",
     useTelegram: false,
     discoverySources: ["ats-public-api"],
-  }));
+  });
+  assert.match(snippetWithoutTg, /"@amykit\/plugin-claude":\n {4}permissionMode: "auto"/);
+  const withoutTg = extractPlugins(snippetWithoutTg);
   assert.equal(withoutTg[0], "@amykit/plugin-file-queue");
   assert.equal(withoutTg[1], "@amykit/plugin-file-store");
   assert.match(withoutTg[2], /packages[/\\]project[/\\]src[/\\]index\.ts$/);
