@@ -523,6 +523,24 @@ async function collectFreshByCompany(
   return { byCompany, nonApproved, warnings };
 }
 
+async function runBankDiscoveryPass(
+  dataDir: string,
+  limit: number,
+  nowMs: number,
+  ctx: ConnectorContext,
+  filterJob?: (job: DiscoveredJob) => FilterVerdict,
+): Promise<{ added: number; warnings: DiscoveryWarning[] }> {
+  const bankYaml = await readFile(join(dataDir, "career-bank.yaml"), "utf8").catch(() => "");
+  if (!bankYaml) return { added: 0, warnings: [] };
+  const existingUrls = await loadExistingUrlSet(dataDir);
+  const collected = await collectFreshByCompany(bankYaml, existingUrls, ctx, filterJob);
+  const distributed = roundRobinJobs(collected.byCompany, limit);
+  const toWrite = [...distributed, ...collected.nonApproved];
+  const added = toWrite.length > 0 ? await appendDiscoveredJobs(dataDir, toWrite) : 0;
+  await recordDiscoveryTimestamp(dataDir, nowMs);
+  return { added, warnings: collected.warnings };
+}
+
 /** Discovers jobs: respects pending NEW jobs and cooldown, filters/scores BEFORE round-robin limiting. */
 export async function discoverJobsReport(
   dataDir: string,
@@ -541,9 +559,7 @@ export async function discoverJobsReport(
   if (limit === 0) return { ids: [], added: 0, warnings: [], fetched: false };
 
   const pending = await readNewResearchIds(dataDir, limit);
-  if (pending.length > 0) {
-    return { ids: pending, added: 0, warnings: [], fetched: false };
-  }
+  if (pending.length > 0) return { ids: pending, added: 0, warnings: [], fetched: false };
 
   const nowMs = options.nowMs ?? Date.now();
   if (await isWithinCooldown(dataDir, options.minIntervalMs ?? 0, nowMs)) {
@@ -557,20 +573,7 @@ export async function discoverJobsReport(
     sources: options.sources ?? ["ats-public-api"],
   };
 
-  const bankYaml = await readFile(join(dataDir, "career-bank.yaml"), "utf8").catch(() => "");
-  let warnings: DiscoveryWarning[] = [];
-  let added = 0;
-
-  if (bankYaml) {
-    const existingUrls = await loadExistingUrlSet(dataDir);
-    const collected = await collectFreshByCompany(bankYaml, existingUrls, ctx, options.filterJob);
-    warnings = collected.warnings;
-    const distributed = roundRobinJobs(collected.byCompany, limit);
-    const toWrite = [...distributed, ...collected.nonApproved];
-    if (toWrite.length > 0) added = await appendDiscoveredJobs(dataDir, toWrite);
-    await recordDiscoveryTimestamp(dataDir, nowMs);
-  }
-
+  const { added, warnings } = await runBankDiscoveryPass(dataDir, limit, nowMs, ctx, options.filterJob);
   const ids = await readNewResearchIds(dataDir, limit);
   return { ids, added, warnings, fetched: true };
 }
