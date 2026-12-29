@@ -1,10 +1,10 @@
 ---
 sources:
-  - { id: S1, kind: decision, said: "Offer the same outcome tracking to candidates in any market, preserving local use and enabling a paid web service on an operator-owned server." }
-  - { id: S2, kind: code, ref: "packages/project/src/submit.ts", said: "recordManualSubmission uses a resolved data directory and preserves the manual receipt." }
+  - { id: S1, kind: decision, said: "Measure qualified interviews from documented submissions and use the results to evaluate selection and tailoring." }
+  - { id: S2, kind: code, ref: "packages/project/src/submit.ts", said: "The manual submission command writes submitted-at.txt once in the application directory." }
   - { id: S3, kind: code, ref: "packages/project/src/index.ts", said: "Discovery already reconciles manual submissions. Keep the workflow as the preparation and approval boundary." }
   - { id: S4, kind: decision, said: "Separate preparation, confirmed submission, invitation, attendance and final disposition. Keep unknowns visible and require human approval." }
-  - { id: S5, kind: code, ref: "README.md", said: "Local data belongs outside the checkout and discovery supports multiple languages and professions." }
+  - { id: S5, kind: observation, said: "A prepared PDF can exist for a form with no attachment. A role can still appear in preparation after an invitation or rejection." }
 touches:
   - "package.json"
   - "packages/project/README.md"
@@ -14,41 +14,41 @@ touches:
   - "packages/project/src/receipt.ts"
   - "packages/project/src/funnel.ts"
   - "packages/project/src/report.ts"
-  - "packages/project/src/scope.ts"
-  - "packages/project/src/operations.ts"
+  - "packages/project/src/intake.ts"
+  - "packages/project/src/projection.ts"
   - "packages/project/test/receipt.test.ts"
   - "packages/project/test/history.test.ts"
   - "packages/project/test/funnel.test.ts"
   - "packages/project/test/cohort.test.ts"
   - "packages/project/test/replay.test.ts"
-  - "packages/project/test/isolation.test.ts"
-  - "packages/project/test/adapters.test.ts"
+  - "packages/project/test/intake.test.ts"
+  - "packages/project/test/projection.test.ts"
 criteria:
   - { id: A1, statement: "An explicit receipt freezes confirmed evidence once. A retry, concurrent replay and legacy timestamp preserve one submission without inferring a PDF.", proof: "deferred:test:packages/project/test/receipt.test.ts", sources: [S2, S3, S5] }
   - { id: A2, statement: "Distinct openings and attempts stay separate. Duplicate observations, shuffled delivery and explicit corrections converge on one reproducible history.", proof: "deferred:test:packages/project/test/history.test.ts", sources: [S1, S4] }
   - { id: A3, statement: "The same dated history yields disjoint current states and cumulative milestones. Silence, hold, cancellation and a closed vacancy never imply rejection.", proof: "deferred:test:packages/project/test/funnel.test.ts", sources: [S1, S4] }
   - { id: A4, statement: "The cohort fixture reproduces the exact counts, unknowns, channel split and score eligibility below without reading future outcomes.", proof: "deferred:test:packages/project/test/cohort.test.ts", sources: [S1, S4, S5] }
   - { id: A5, statement: "An interrupted write is recoverable. Reconciliation and reporting neither enqueue another application nor bypass approval or contact an employer.", proof: "deferred:test:packages/project/test/replay.test.ts", sources: [S2, S3, S4] }
-  - { id: A6, statement: "Two candidates using identical job IDs, filenames and event IDs see only their own data through writes, list, export, replay and cached reports. Missing scope fails closed.", proof: "deferred:test:packages/project/test/isolation.test.ts", sources: [S1, S5] }
-  - { id: A7, statement: "The local CLI and an in-memory authenticated adapter invoke the same operations. A non-English, non-technical fixture works without a billing account or repository writes.", proof: "deferred:test:packages/project/test/adapters.test.ts", sources: [S1, S2, S5] }
+  - { id: A6, statement: "A proposed mailbox observation requires an explicit application match and confirmation. An ambiguous reply or quoted prior decision creates no outcome.", proof: "deferred:test:packages/project/test/intake.test.ts", sources: [S4, S5] }
+  - { id: A7, statement: "An offline replay renders the same funnel and tracker preview from the same facts. Manual notes survive and a mismatched tracker is reported without overwriting it.", proof: "deferred:test:packages/project/test/projection.test.ts", sources: [S1, S3, S5] }
 crosses:
   - { mechanism: "Manual receipt to Amy discovery", answer: works, proof: "deferred:test:packages/project/test/replay.test.ts" }
   - { mechanism: "History to cohort report", answer: works, proof: "deferred:test:packages/project/test/cohort.test.ts" }
-  - { mechanism: "Authenticated scope to storage", answer: works, proof: "deferred:test:packages/project/test/isolation.test.ts" }
+  - { mechanism: "Mailbox observation to history", answer: works, proof: "deferred:test:packages/project/test/intake.test.ts" }
 guarantee:
   - { holds: "A counted transition has dated, attributable evidence within its scope.", not_against: "Unobserved employer actions or a mistaken human attestation." }
   - { holds: "A report can be replayed with the original cutoff and rules.", not_against: "Causal claims about whether editing a resume produced an interview." }
 failures:
   - { step: receipt, when: "Evidence conflicts with an existing receipt.", goes_to: "Keep the original and surface a conflict for explicit correction." }
   - { step: fold, when: "Identity, date or evidence is ambiguous.", goes_to: "Quarantine the observation with a reason. Leave confirmed totals unchanged." }
-  - { step: access, when: "The actor has no authorized workspace.", goes_to: "Deny before any lookup. Never fall back to the operator home." }
+  - { step: projection, when: "The index changed during rendering.", goes_to: "Discard the preview and regenerate against the new revision." }
 cut:
   - "No automated submission, mailbox send, retroactive guessing of files or change to ATS weights."
-  - "No deployed web UI, live charges, server provisioning or shared candidate corpus in this row."
+  - "No live mailbox access, replacement of historical records or automatic ranking changes in this row."
 exit: "Replay the synthetic cohort twice through the public operations, show the expected counts, falsify each boundary and keep existing submission and approval checks green."
 ---
 
-# Each candidate owns their application history
+# Every application has one history
 
 
 ## One implementation PR
@@ -60,7 +60,7 @@ Employer decisions belong to the history, outside the preparation state machine.
 
 ## Write once, replay by evidence
 
-1. Key an attempt by owner, stable application ID and attempt ID. Store the
+1. Key an attempt by stable application ID and attempt ID within the active dataDir. Store the
    posting ID, canonical URL and research aliases separately. Two openings at
    one employer are distinct. An actual reapplication requires an explicit new
    attempt. Never merge by employer, title or subject alone.
@@ -136,45 +136,33 @@ reading a future correction, trusting the latest local PDF and interrupting
 between receipt and marker. Each mutation must fail its corresponding test.
 Restore, rerun and attach counts to the implementation PR. Use synthetic data.
 
-## Candidate boundary
+## Local workflow
 
-Keep the existing local dataDir and CLI. Derive a scoped store from the local
-profile or from a server-verified actor and workspace membership. The hosted
-adapter must never accept a filesystem root, owner or authority from request
-data. Expose recordSubmission, proposeObservation, confirmObservation and
-getFunnel through one validated contract. Use a fake authenticated adapter
-in this PR. The browser will consume the same projections and error codes.
+Use the same resolved `dataDir` as the submission command, including legacy
+markers. Keep personal records out of source control. Import sanitized email metadata
+through an offline proposal adapter. A message ID deduplicates transport.
+Match the opening and attempt, show evidence and let the candidate confirm.
+A generic receipt, a calendar reminder and a quoted rejection are insufficient.
+Two positions at one company with an ambiguous reply must remain unchanged.
+No OAuth setup or inbox mutation is needed to test this boundary.
 
-Carry the scope through artifacts, events, queries, caches, background jobs,
-notifications and exports. Recheck access on execution after membership changes.
-No personal data in repository fixtures, telemetry or other users' reports.
-Use two synthetic candidates in different timezones and languages, including
-a non-engineering profession. A revoked session cannot read or change either
-history. Falsify by removing the owner key and falling back to the local
-home directory. Both mutations must fail. No shared benchmark by default.
+Generate the current status and next action as a preview for
+`<dataDir>/applications.md` and the individual README from one reduction.
+Preserve unrelated narrative and URLs. Show differences from market research,
+including conflicting research IDs. Never overwrite the source during replay.
+Prove a recorded invitation can supersede a stale preparation label.
+Falsify by applying a proposal without confirmation and dropping a manual note.
 
-## Hosted product sequence
+## Subsequent rows, one PR each
 
-Each following row needs its own plan, failing tests and implementation PR.
-Local use remains available without a hosted account throughout.
-
-1. **Server on operator infrastructure.** Bind the contract to authenticated
-   sessions, a durable scoped database, private artifact storage and isolated
-   workers. Separate secrets, browser sessions and model credentials. Prove
-   cross-account denial, revocation, worker retry, migration, backup restore,
-   account export and deletion before accepting real candidate data.
-2. **Web UI.** Onboard a candidate with locale, timezone, profession, targets
-   and CV. Show application history, evidence review, pending actions, funnel
-   denominators and missing data. Test two concurrent accounts, manual approval,
-   keyboard navigation and local versus hosted report parity. No business
-   rules in the renderer.
-3. **Paid access.** Keep entitlements separate from outcomes. Choose provider,
-   unit, currency, prices and limits with the operator before live billing.
-   Use a sandbox to prove signed event handling, duplicate and out-of-order
-   notifications, atomic usage reservations, retries, failed jobs, cancellation
-   and quota exhaustion. Charge each billable operation at most once. Preserve
-   history export on downgrade. Never charge for replay or duplicate delivery.
-4. **Learning per candidate.** Add consent-based read-only inbox proposals,
-   frozen score backtests and candidate-defined fit categories and experiments.
-   Require comparable data and explicit opt-in before ranking changes. Show
-   insufficient evidence for sparse cohorts. Do not pool private histories.
+1. Reconcile historical sources in dry run, then review exceptions and import
+   confirmed facts. Add optional read-only mailbox sync with revocation and replay.
+2. Backtest baseline versus tailored fit and delta using frozen pre-submission
+   features, equal follow-up, matched versions and temporal holdout. Publish
+   sample sizes, missingness and uncertainty. Keep open cases censored for
+   time-to-event analysis. No threshold changes from a handful of observations.
+3. Compare candidate-defined discovery strategies against the previous mix.
+   Predeclare the window and qualification rule, log selection and preparation
+   time, compare qualified conversations per hour by channel and keep a human
+   decision before changing discovery. Avoid defaults tied to a particular
+   profession, language or market.
